@@ -16,8 +16,8 @@
   #box.locked { animation: glow 3.2s ease-in-out infinite; }
   #box.shake { animation: shake .5s; }
   #box.flash { animation: flash 1.6s ease-out; }
-  #box.msg { top: auto !important; bottom: var(--box-gap, 110px); height: auto !important; max-height: 62vh;
-    background: rgba(8,10,18,.93); }
+  #box.msg { top: auto !important; bottom: var(--msg-bottom, 110px); height: auto !important; max-height: 62vh;
+    background: #080a12; }
   #lock svg { width: 26px; height: 26px; display: block; overflow: visible; }
   #shackle { transform-origin: 16px 11px; transition: transform .9s cubic-bezier(.3,1.4,.5,1); }
   #lock.open #shackle { transform: translateY(-1.5px) rotate(-38deg); }
@@ -460,6 +460,9 @@ function layoutBox() {
   const bh = Math.round(Math.max(84, nameTop - 8 - top));
   box.style.top = Math.round(top) + "px"; box.style.height = bh + "px";
   box.style.setProperty("--box-gap", Math.round(innerHeight - (top + bh)) + "px");
+  // the message panel sits just above the "I love you Mayoya" banner, whatever the screen shape
+  const bannerTop = (row - 2.2) * ch;
+  box.style.setProperty("--msg-bottom", Math.round(innerHeight - (bannerTop - 6)) + "px");
 }
 addEventListener("resize", layoutBox); layoutBox();
 function colorize(txt) {
