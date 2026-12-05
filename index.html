@@ -16,6 +16,7 @@
   #box.locked { animation: glow 3.2s ease-in-out infinite; }
   #box.shake { animation: shake .5s; }
   #box.flash { animation: flash 1.6s ease-out; }
+  body.land #box.msg { max-height: 46vh; }
   #box.msg { top: auto !important; bottom: var(--msg-bottom, 110px); height: auto !important; max-height: 62vh;
     background: #080a12; }
   #lock svg { width: 26px; height: 26px; display: block; overflow: visible; }
@@ -300,6 +301,8 @@ let shakeArm = 0;
 function onMotion(e) {
   const a = e.accelerationIncludingGravity || e.acceleration; if (!a) return;
   const jolt = Math.abs(Math.hypot(a.x || 0, a.y || 0, a.z || 0) - 9.81);
+  motionHeat = Math.min(1, motionHeat + 0.45);                              // the phone moving also speeds the shooting star up
+  tiltTX = clamp((a.x || 0) / 9.8, -1, 1); tiltTY = clamp((a.y || 0) / 9.8, -1, 1); tiltSeen = performance.now();
   if (jolt > 7.5) shakeArm++; else shakeArm = Math.max(0, shakeArm - 1);   // a brisk walk stays under this; a shake clears it twice
   if (shakeArm >= 2) { shakeArm = 0; startSnow(); }
 }
@@ -373,17 +376,21 @@ setInterval(() => {
 // ---------- canvas / grid ----------
 const cv = document.getElementById("c"), ctx = cv.getContext("2d");
 let W, H, dpr, ch, cw, cols, rows, S, cxPx, cyPx;
+let LAND = false, TXT_X0 = 0, TXT_W = 0;      // sideways: the tree keeps the left, the words keep the right
 let bufCh, bufR, bufG, bufB, bufBr, bufZ;
 function resize() {
   dpr = window.devicePixelRatio || 1;
   W = window.innerWidth; H = window.innerHeight;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   // tree size follows the smaller of height / (width scaled for the tree's aspect)
-  const fit = Math.min(H, W * 1.35);
+  LAND = W > H * 1.15;                         // a phone on its side gets its own layout, not a shrunken portrait
+  const fit = LAND ? Math.min(H * 1.19, W * 0.62 * 1.35) : Math.min(H, W * 1.35);   // sideways the whole tree, tip and all, has to fit a short screen
   ch = Math.max(6, Math.round(fit / ROWS_REF * 10) / 10 * 1.0); cw = ch * 2 / 3;
   cols = Math.ceil(W / cw); rows = Math.ceil(H / ch);
   S = fit * 25 / ROWS_REF;                     // pixels per world unit
-  cxPx = W / 2; cyPx = H * 0.48;
+  cxPx = LAND ? W * 0.26 : W / 2; cyPx = LAND ? H * 0.52 : H * 0.48;
+  TXT_X0 = LAND ? Math.round(cols * 0.52) : 0;
+  TXT_W = LAND ? Math.round(cols * 0.46) : cols;
   const n = cols * rows;
   bufCh = new Uint8Array(n); bufR = new Float32Array(n); bufG = new Float32Array(n); bufB = new Float32Array(n);
   bufBr = new Float32Array(n); bufZ = new Float32Array(n);
@@ -453,7 +460,14 @@ function frame(t) {
     else if (k === GIFT) { light = 0.7 + 0.35 * clamp(-z * 1.2 + 0.5, 0, 1); c = gi(GL[i] % 3 === 0 ? "X" : "#"); }
     else if (k === RIBBON) light = 0.7 + 0.35 * clamp(-z * 1.2 + 0.5, 0, 1);
     else if (k === STAR) { light = 0.9 + 0.1 * Math.sin(t * 6) + flash; c = gi(PH[i] > 0.5 ? "#" : "+"); }
-    bufCh[idx] = c; bufR[idx] = r; bufG[idx] = g; bufB[idx] = b; bufBr[idx] = Math.min(light, 1.4); bufZ[idx] = z2;
+    let waveK = 0;
+    const waveAge = (performance.now() - waveWall) / 1000;
+    if (waveAge < 1.1) {                                            // the tap's light runs from the trunk to the tip in about a second
+      const u = clamp((y - Y0) / (Y1 - Y0), 0, 1), wp = waveAge / 0.9, d = u - wp;
+      waveK = Math.exp(-(d * d) / 0.018) * (1 - clamp((waveAge - 0.9) / 0.2, 0, 1));
+    }
+    light *= 1 + 0.5 * warmth + 0.9 * waveK + breathK();            // her taps: the whole tree comes up a little, smoothly; left alone, it breathes
+    bufCh[idx] = c; bufR[idx] = r; bufG[idx] = g; bufB[idx] = b; bufBr[idx] = Math.min(light, 1.4 + 0.5 * warmth + 0.6 * waveK + 0.2 * breathK()); bufZ[idx] = z2;
   }
   // light count for the HUD (grows as bulbs switch on)
   for (let k = 0; k < N; k += 10) if (KIND[k] === LIGHT && t > T0[k]) lights++;
@@ -461,7 +475,7 @@ function frame(t) {
   function banner(text, row, tints, sc) {
     if (t <= T_MSG) return;
     const sp = 1.5 * sc;
-    const x0 = Math.floor((cols - text.length * sp) / 2);
+    const x0 = Math.floor(TXT_X0 + (TXT_W - text.length * sp) / 2);
     const shown = text.length, fadeIn = clamp((t - T_MSG) / 2.5, 0, 1);
     if (shown <= 0) return;
     for (let y = Math.floor(row - sc); y <= row + sc; y++) for (let x = Math.max(x0 - 3, 0); x < x0 + shown * sp + 3; x++) if (y >= 0 && y < rows && x < cols) bufCh[y * cols + x] = 0;
@@ -498,11 +512,36 @@ function oneHeart(seed, age, boost) {
   const y = cyPx + (hsh(seed + 2) * 1.3 - 0.45) * S - age * (26 + hsh(seed + 3) * 22);
   heart(x, y, 7 + hsh(seed + 4) * 8, HEART_COLS[Math.floor(hsh(seed + 5) * 4)], Math.min(a, 0.95));
 }
+// ---------- her warmth: each tap that drops a heart lights the tree a little more ----------
+const WARM_KEY = "mayoya-2027-warmth", WARM_STEP = 0.05, WARM_KEEP = 0.6;
+let warmth = 0;
+{ try {
+    const raw = localStorage.getItem(WARM_KEY), rec = raw ? JSON.parse(raw) : null;
+    if (rec && typeof rec.w === "number" && isFinite(rec.w)) warmth = Math.round(clamp(rec.w, 0, 1) * WARM_KEEP * 20) / 20;   // next visit keeps most of it, never all
+  } catch (e) { warmth = 0; } }
+let waveWall = -1e9;                               // one wave per tap, on the wall clock so a paused page still shows it
+// ---------- when she stops touching it, the tree breathes and then calls her ----------
+let lastTouch = performance.now();
+const IDLE_AFTER = 25, BREATH = 4.2, CALL_AFTER = 37, CALL_EVERY = 9;
+function idleSeconds() { return (performance.now() - lastTouch) / 1000; }
+function breathK() {                                // a slow swell, never a blink: starts at zero, peaks mid-cycle, 12% at most
+  const idle = idleSeconds(); if (idle <= IDLE_AFTER) return 0;
+  const u = idle - IDLE_AFTER;
+  return Math.min(1, u / BREATH) * 0.12 * (0.5 - 0.5 * Math.cos(u * TAU / BREATH));
+}
+function warmUp() {
+  if (warmth >= 1) return;
+  warmth = Math.min(1, Math.round((warmth + WARM_STEP) * 100) / 100);
+  try { localStorage.setItem(WARM_KEY, JSON.stringify({ w: warmth })); } catch (e) {}
+}
+
 // ---------- a small heart wherever she touches the page, so the page answers her finger ----------
 const tapHearts = [];                                              // {x, y, t0}; three at most, each gone within a second
 function dropHeart(x, y) {
   tapHearts.push({ x, y, t0: performance.now() });
   while (tapHearts.length > 3) tapHearts.shift();                  // never a pile, and nothing to clean up later
+  warmUp();                                                        // the same tap adds a little light to the tree
+  waveWall = performance.now();                                     // and sends one wave up the branches
 }
 function drawTapHearts() {
   if (!tapHearts.length) return;                                   // costs nothing at all while she is not touching
@@ -602,6 +641,24 @@ const LOCAL_HOUR = new Date().getHours();
 const DAY_SKY = LOCAL_HOUR >= 6 && LOCAL_HOUR < 18;
 const OPEN_DELAY = DAY_SKY ? 3.6 : 0;      // in daylight the tree waits for the constellation to become the sun
 if (DAY_SKY) document.body.style.background = "linear-gradient(180deg,#16233d 0%,#3a4a6b 38%,#c98a5a 78%,#f0b57a 100%)";
+// ---------- the real moon: her clock decides the phase, the terminator is a true ellipse ----------
+const SYNODIC = 29.530588853, NEW_MOON_EPOCH = Date.UTC(2000, 0, 6, 18, 14);   // a known new moon
+function moonPhase() {
+  let now = new Date();
+  try { now = new Date(new Date().toLocaleString("en-US", { timeZone: "Africa/Cairo" })); } catch (e) {}   // her clock, not the device's
+  const noon = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), 10, 0);   // 12:00 in Cairo, in UTC
+  const age = (((noon - NEW_MOON_EPOCH) / 86400000) % SYNODIC + SYNODIC) % SYNODIC;
+  return age / SYNODIC;                                            // 0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter
+}
+const MOON_PHASE = moonPhase();
+function moonShadow(x, y, r, phase) {                              // the unlit part: one limb arc closed by the terminator ellipse
+  const th = 2 * Math.PI * phase, rx = Math.abs(r * Math.cos(th)), bulgeRight = Math.cos(th) > 0;
+  const waxing = phase < 0.5;                                      // waxing: the lit limb is on the right
+  ctx.beginPath();
+  if (waxing) { ctx.arc(x, y, r, -Math.PI / 2, Math.PI / 2, true); ctx.ellipse(x, y, rx, r, 0, Math.PI / 2, -Math.PI / 2, bulgeRight); }
+  else { ctx.arc(x, y, r, -Math.PI / 2, Math.PI / 2, false); ctx.ellipse(x, y, rx, r, 0, Math.PI / 2, -Math.PI / 2, !bulgeRight); }
+  ctx.closePath();
+}
 function drawSun(tt) {
   if (!DAY_SKY) return;
   const form = clamp((tt - 2.7) / 1.1, 0, 1);                        // blooms exactly as the stars arrive
@@ -614,7 +671,22 @@ function drawSun(tt) {
   ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = g;
   ctx.beginPath(); ctx.arc(x, y, r * 4.2 * pul, 0, TAU); ctx.fill(); ctx.restore();
   ctx.fillStyle = "rgba(255,248,225,.95)"; ctx.beginPath(); ctx.arc(x, y, r * pul, 0, TAU); ctx.fill();
+  // carve the unlit part out of the disc, so the shadow is the sky itself and the terminator stays a clean ellipse
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, r * pul, 0, TAU); ctx.clip();
+  ctx.globalCompositeOperation = "destination-out"; moonShadow(x, y, r * pul + 2, MOON_PHASE); ctx.fill();   // +2 eats the edge ring
   ctx.restore();
+  ctx.restore();
+}
+// ---------- the rare shooting star's own clock ----------
+let shootNext = -1, shootP = -1, shootLastT = 0, shootDir = 1, shootX0 = 0, shootY0 = 0, motionHeat = 0;
+// ---------- parallax: the phone's own lean moves the page a little ----------
+let tiltX = 0, tiltY = 0, tiltTX = 0, tiltTY = 0, tiltSeen = 0;   // targets come from the one motion listener; no motion, no lean
+function shootPlan(t) { shootNext = t + 55 + Math.random() * 40; }   // about once a minute, sometimes a minute and a half
+function shootStart(t) {
+  shootDir = Math.random() < 0.5 ? 1 : -1;
+  shootX0 = shootDir > 0 ? W * (0.02 + Math.random() * 0.22) : W * (0.76 + Math.random() * 0.22);
+  shootY0 = H * (0.03 + Math.random() * 0.26);
+  shootP = 0;
 }
 function drawSky(t) {
   // shooting star: one every ~8s at a pseudo-random moment, crosses the upper sky
@@ -628,6 +700,32 @@ function drawSky(t) {
       g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(255,255,255," + (0.9 * Math.sin(Math.PI * u)) + ")");
       ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
       ctx.fillStyle = "rgba(255,255,255," + Math.sin(Math.PI * u) + ")"; ctx.beginPath(); ctx.arc(hx, hy, 2, 0, TAU); ctx.fill();
+    }
+  }
+  // a rare shooting star: about once a minute, quick, thin and white, faster when the phone is moved
+  {
+    const dtS = Math.max(0, Math.min(0.12, t - shootLastT)); shootLastT = t;
+    motionHeat = Math.max(0, motionHeat - dtS * 1.6);                 // a second or so after she stops moving, it settles back
+    if (shootNext < 0) { if (t > 14) shootPlan(t); }                  // never in the first seconds of the page
+    else if (shootP < 0 && t >= shootNext) { if (gvOpen) shootNext = t + 5; else shootStart(t); }   // never while a gift is open
+    if (shootP >= 0) {
+      shootP += dtS * (1 + 2.4 * motionHeat) / 0.55;
+      const u = shootP;
+      if (u >= 1) { shootP = -1; shootPlan(t); }
+      else {
+        const dir = shootDir, x0 = shootX0, y0 = shootY0;
+        const hx = x0 + dir * W * 0.72 * u, hy = y0 + W * 0.30 * u;
+        const len = W * 0.20, tx = hx - dir * len, ty = hy - len * 0.40;
+        const a = Math.sin(Math.PI * u);
+        const g = ctx.createLinearGradient(tx, ty, hx, hy);
+        g.addColorStop(0, "rgba(255,240,214,0)"); g.addColorStop(1, "rgba(255,248,232," + (0.95 * a) + ")");
+        ctx.strokeStyle = g; ctx.lineWidth = 1.5; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
+        const gg = ctx.createRadialGradient(hx, hy, 0, hx, hy, 9);
+        gg.addColorStop(0, "rgba(255,252,240," + (0.9 * a) + ")"); gg.addColorStop(1, "rgba(255,235,190,0)");
+        ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(hx, hy, 9, 0, TAU); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255," + a + ")"; ctx.beginPath(); ctx.arc(hx, hy, 1.6, 0, TAU); ctx.fill();
+      }
     }
   }
   // hearts: a soft steady trickle, plus a burst on each chord change when music plays
@@ -651,6 +749,13 @@ function drawSky(t) {
       ctx.font = `bold ${sz}px Menlo, Consolas, "DejaVu Sans Mono", "Courier New", monospace`;
       ctx.fillStyle = `rgba(${Math.round(L.c[0] * 255)},${Math.round(L.c[1] * 255)},${Math.round(L.c[2] * 255)},${a2})`;
       ctx.fillText(L.ch, L.x, L.y);
+    }
+  }
+  {                                                                   // she still has not touched it: a single pale heart drifts up out of the tree
+    const idle = idleSeconds();
+    if (idle > CALL_AFTER && !gvOpen) {
+      const k = Math.floor((idle - CALL_AFTER) / CALL_EVERY), age = (idle - CALL_AFTER) - k * CALL_EVERY;
+      if (age < 2.6) heart(cxPx + Math.sin(age * 1.1 + k * 1.7) * 12, cyPx + S * 0.15 - age * 42, 10 + age * 2, HEART_COLS[2], Math.sin(Math.PI * age / 2.6) * 0.55);
     }
   }
   ctx.globalAlpha = 1;
@@ -747,6 +852,13 @@ function draw(t, paused) {
     stop(0.52, 0.10); stop(0.62, 0.30); stop(0.72, 0.60); stop(0.80, 0.85); stop(1.00, 0.92);
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   }
+  {                                                                 // the lean: small, slow, and zero unless the phone reports motion
+    const dtT = Math.max(0, Math.min(0.1, tRaw - (draw.__lt === undefined ? tRaw : draw.__lt))); draw.__lt = tRaw;
+    if (tiltSeen && performance.now() - tiltSeen > 1200) { tiltTX *= 0.9; tiltTY *= 0.9; }   // no fresh motion: settle back to nothing
+    const k = Math.min(1, dtT * 2.2);
+    tiltX += (tiltTX * 12 - tiltX) * k; tiltY += (tiltTY * 8 - tiltY) * k;
+    ctx.save(); ctx.translate(tiltX, tiltY);
+  }
   drawConstellation(tRaw);
   starOrbit(t, false);
   ctx.font = `bold ${Math.round(ch * 1.0 * 10) / 10}px Menlo, Consolas, "DejaVu Sans Mono", "Courier New", monospace`;
@@ -772,6 +884,7 @@ function draw(t, paused) {
   drawBoom();
   boxRevealed = t > T_MSG + 1;
   { const o = clamp((t - T_MSG - 1) / 1.5, 0, 1); box.style.opacity = o; box.style.pointerEvents = o > 0.9 ? "auto" : "none"; }
+  ctx.restore();                                                     // the HUD stays put while the scene leans
   // HUD
   const f = Math.max(10, Math.round(ch * 1.25));
   ctx.font = `${f}px Menlo, Consolas, "DejaVu Sans Mono", monospace`;
@@ -896,6 +1009,21 @@ function updateGifts(t) {
 }
 function layoutBox() {
   const top = cyPx + S * 1.27 + 6, row = rows - Math.round(9 * rows / ROWS_REF), nameTop = (row + 0.55) * ch - ch * 1.15;
+  document.body.classList.toggle("land", LAND);
+  if (LAND) {                                                        // sideways: words, gifts and counter in the right-hand column
+    const giftB = Math.round(H - (row * ch - 6));
+    const bTop = Math.round(H * 0.27), bH = Math.max(64, giftB - 46 - 10 - bTop);
+    box.style.left = Math.round(W * 0.53) + "px"; box.style.right = Math.round(W * 0.04) + "px";
+    box.style.top = bTop + "px"; box.style.height = bH + "px";
+    box.style.setProperty("--msg-bottom", (giftB + 46 + 8) + "px");
+    for (const g of GIFTS) g.el.style.bottom = giftB + "px";
+    const spotsL = [0.585, 0.70, 0.815];
+    GIFTS.forEach((g, i) => { g.el.style.left = Math.round(W * spotsL[i]) + "px"; });
+    ledgerEl.style.left = Math.round(W * 0.535) + "px"; ledgerEl.style.top = "8px";
+    return;
+  }
+  box.style.left = "7%"; box.style.right = "7%";
+  ledgerEl.style.left = "12px"; ledgerEl.style.top = "";
   const bh = Math.round(Math.max(84, nameTop - 8 - top));
   box.style.top = Math.round(top) + "px"; box.style.height = bh + "px";
   box.style.setProperty("--box-gap", Math.round(innerHeight - (top + bh)) + "px");
@@ -1005,6 +1133,7 @@ else {
     if (gvOpen || (e.target && e.target.closest && e.target.closest(".gift, #giftview"))) return;
     const onBox = !!(e.target && e.target.closest && e.target.closest("#box"));
     if (onBox) { boxTap(); return; }           // touching the box: shake and say not yet (before midnight)
+    lastTouch = performance.now();                             // any touch at all stops the breathing at once
     if (starHit(e.clientX, e.clientY)) { starTap(); return; }   // touching the star: it runs
     dropHeart(e.clientX, e.clientY);           // an empty tap answers with one small heart
     paused = !paused;                          // tapping elsewhere pauses, as before
