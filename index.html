@@ -16,6 +16,8 @@
   #box.locked { animation: glow 3.2s ease-in-out infinite; }
   #box.shake { animation: shake .5s; }
   #box.flash { animation: flash 1.6s ease-out; }
+  #box.msg { top: auto !important; bottom: var(--box-gap, 110px); height: auto !important; max-height: 62vh;
+    background: rgba(8,10,18,.93); }
   #lock svg { width: 26px; height: 26px; display: block; overflow: visible; }
   #shackle { transform-origin: 16px 11px; transition: transform .9s cubic-bezier(.3,1.4,.5,1); }
   #lock.open #shackle { transform: translateY(-1.5px) rotate(-38deg); }
@@ -53,7 +55,7 @@ const TOP_LINE2 = "in 2027";
 const NAME_LINE = "I love you Mayoya";
 const ORBIT_TEXT = "Mayoya";
 const CREDIT = "Made by ENG-Yusuf Fiqi";
-const SEALED = "tOuh1qDn9LgQ67+05aDroOYN67rqn7XLWbb8uZTql+qGtOBZt964q+qXEu/AudG287mH67MS7u651rfeQfWV6IDvyrjzT4n+tbA66p+1zKHHoOIN67oS7ui487bxuKfqmuu9TbjxT6HQ9ZrptO/KQaDloc/0tum47u6480+g5fS46JUXtOtZt8i4peqd671NuPFPoOf0s+iE7ulBodyg6fWVEOqAtOmg61m5iuu06o605KHec7ilEuiY7uy5z7b9uKcS6Ibv2rjxt8i4qhLpse/Cud5PoOkN6pjqnbXSoOqh2PS4EOqQtOWg7KDl9ZXptz21yaHCocn0sRDrvU25wLfVuKnqmuu9TZHm9/uDsJbfiriP/N2Awe4=";   // message, lightly obfuscated (not real security)
+const SEALED = "tcag6aHGDeu16oNNudG3wLmc67ES7865wLfRuLzqgRLvzrjxtvO5oRLomu/eQaHBoOX0uOm07udBocyg4/S66bbu7kGhyqDn9LEQ6pS1zKDroOgN6p3qkLXNocZZuYDqheuztcug66DrDeu167FNucO287mcEum378pBocyh1vS26Jru6rnet/VB9Lrpt+/eudO3wLmCEuiR7uy5z7b9QfWR6Jzvx7net8i4rhLpse7pQaDloOn0tx44PbTrodag5/S4EOu/tcag66Dl9LUQ6721xlm30bmHEum379lBodahxvWD6bMXtcag6aHGDeqd6p+066HFoOIN67PqmLTmWbfeuKjqmuu9tf5zZaHY9ZXpuu/fQaHMoOP0uum27u5Bocqg5/SxEOu0tOehxaDrDeqX67O1zKHIoc31mxDqkLTlocKg5fS66JsXtcag66Dl9LgQ6pq11KDrocv0tum4F7XGoOuh0vS06JsXtcag66Dl9LgQ67a1xqHFocv1vhDrv7XQoceg5/WVEOu9tc6g5aDk9LEQ67a061m31Lin6pfqnbTrV2VzuYXqneqftOJZtvO5ihLpt+7nuPG287mH67rqu0248bfIuYXrtuqQTbjzt9e4qeu667S061m2/bin6pcS7ue53k+hyfWF6Jju57n1T6Dp9LTps+/buP1PodL0uuiVF7XWoOeg5Q3ql+uztdig6qHQDdCtltjV7g==";   // message, lightly obfuscated (not real security)
 const SEAL_KEY = "mayoya-2027";
 const COUNTDOWN_TARGET = Date.UTC(2026, 11, 31, 22, 0, 0);   // 1 Jan 2027 00:00 Cairo (UTC+2 in winter)
 const GLYPHS = "xX%&WM#$@O8*+=SKZ";
@@ -455,7 +457,9 @@ const TYPE_MS = 60, OPEN_MS = 1400;
 let boxRevealed = false, started = false, boxState = "init", typeTimer = null, subTimer = null;
 function layoutBox() {
   const top = cyPx + S * 1.27 + 6, row = rows - Math.round(9 * rows / ROWS_REF), nameTop = (row + 0.55) * ch - ch * 1.15;
-  box.style.top = Math.round(top) + "px"; box.style.height = Math.round(Math.max(84, nameTop - 8 - top)) + "px";
+  const bh = Math.round(Math.max(84, nameTop - 8 - top));
+  box.style.top = Math.round(top) + "px"; box.style.height = bh + "px";
+  box.style.setProperty("--box-gap", Math.round(innerHeight - (top + bh)) + "px");
 }
 addEventListener("resize", layoutBox); layoutBox();
 function colorize(txt) {
@@ -481,6 +485,7 @@ function unlockSequence() {
     for (const el of [lockEl, cdEl, subEl]) el.classList.add("fade");
     setTimeout(() => {
       for (const el of [lockEl, cdEl, subEl]) el.classList.add("gone");
+      box.classList.add("msg");
       bmsgEl.style.display = "block";
       const text = unseal();
       const chars = (typeof Intl !== "undefined" && Intl.Segmenter) ? Array.from(new Intl.Segmenter("ar", { granularity: "grapheme" }).segment(text), x => x.segment) : Array.from(text);
