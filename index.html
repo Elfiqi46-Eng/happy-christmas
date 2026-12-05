@@ -1171,8 +1171,7 @@ else {
     if (onBox) { boxTap(); return; }           // touching the box: shake and say not yet (before midnight)
     lastTouch = performance.now();                             // any touch at all stops the breathing at once
     if (starHit(e.clientX, e.clientY)) { starTap(); return; }   // touching the star: it runs
-    dropHeart(e.clientX, e.clientY);           // an empty tap answers with one small heart
-    paused = !paused;                          // tapping elsewhere pauses, as before
+    dropHeart(e.clientX, e.clientY);           // an empty tap answers with one small heart, and nothing stops
   });
   (function loop(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
