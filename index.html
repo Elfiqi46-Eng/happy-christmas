@@ -1145,13 +1145,16 @@ const BG_SOUND = {
   withMusic: false    // false = the mp3 is the only sound (what he chose) | true = the generated song plays over it again
 };
 // four songs, one of them playing at a time: two audio elements take turns so a switch can cross-fade with no silence
-const SONGS = ["bg-sound.mp3", "song-2.mp3", "song-3.mp3", "song-4.mp3"];
+// each song carries its own trim so the four sit at the same loudness when she switches; 0.6 stays the master
+const SONGS = [{ src: "bg-sound.mp3", gain: 1.00 }, { src: "song-2.mp3", gain: 1.37 }, { src: "song-3.mp3", gain: 1.67 }, { src: "song-4.mp3", gain: 0.39 }];   // trims measured against bg-sound's own loudness
 const SONG_KEY = "mayoya_song";
 const bgEl = document.getElementById("bg"), bgEl2 = document.getElementById("bg2");
 const musEl = document.getElementById("mus"), musList = document.getElementById("muslist");
 let songIdx = 0, curEl = bgEl, altEl = bgEl2, bgStarted = false, fadeRaf = 0, fadeFrom = null;
+// iOS ignores the volume property entirely (it reads back 1), so a cross-fade there would play both songs at once: cut instead
+let volCtl = (() => { try { bgEl.volume = 0.5; const ok = Math.abs(bgEl.volume - 0.5) < 0.01; bgEl.volume = BG_SOUND.volume; return ok; } catch (e) { return false; } })();
 try { const saved = parseInt(localStorage.getItem(SONG_KEY), 10); if (saved >= 0 && saved < SONGS.length) songIdx = saved; } catch (e) {}
-curEl.src = SONGS[songIdx]; curEl.volume = BG_SOUND.volume; altEl.volume = 0;
+curEl.src = SONGS[songIdx].src; curEl.__gain = SONGS[songIdx].gain; curEl.volume = Math.min(1, BG_SOUND.volume * curEl.__gain); altEl.volume = 0; altEl.__gain = 1;
 function markSong() {
   [...musList.children].forEach((b, i) => b.classList.toggle("cur", i === songIdx));
   musEl.textContent = "\u266a" + (songIdx + 1);
@@ -1167,18 +1170,25 @@ bgEl.addEventListener("playing", () => { bgStarted = true; });
 bgEl.addEventListener("error", () => { bgStarted = false; });
 function switchSong(i) {
   if (i === songIdx || i < 0 || i >= SONGS.length) return;
-  const from = curEl, to = altEl;
+  const from = curEl, to = altEl, gFrom = from.__gain || 1, gTo = SONGS[i].gain;
   cancelAnimationFrame(fadeRaf);
-  if (fadeFrom) fadeFrom.volume = BG_SOUND.volume;                  // a switch inside a switch settles the older one
+  if (fadeFrom) fadeFrom.volume = BG_SOUND.volume * (fadeFrom.__gain || 1);   // a switch inside a switch settles the older one
   fadeFrom = from;
-  to.pause(); to.src = SONGS[i]; to.loop = true; to.volume = 0;
+  to.pause(); to.src = SONGS[i].src; to.__gain = gTo; to.loop = true; to.volume = volCtl ? 0 : 1;
   try { to.currentTime = 0; } catch (e) {}
   const pr = to.play();
   if (pr && pr.catch) pr.catch(() => {});
+  if (!volCtl) {                                                    // no volume control on this device: one clean cut, never two songs at once
+    from.pause(); try { from.currentTime = 0; } catch (err) {}
+    curEl = to; altEl = from; fadeFrom = null;
+    songIdx = i; markSong(); bgStarted = true;
+    try { localStorage.setItem(SONG_KEY, String(i)); } catch (e) {}
+    return;
+  }
   const t0 = performance.now(), D = 420;
   (function step(now) {
     const u = Math.min(1, (now - t0) / D), e = u * u * (3 - 2 * u);   // smoothstep, so neither side jumps
-    from.volume = BG_SOUND.volume * (1 - e); to.volume = BG_SOUND.volume * e;
+    from.volume = Math.min(1, BG_SOUND.volume * gFrom * (1 - e)); to.volume = Math.min(1, BG_SOUND.volume * gTo * e);
     if (u < 1) fadeRaf = requestAnimationFrame(step);
     else { from.pause(); try { from.currentTime = 0; } catch (err) {} curEl = to; altEl = from; fadeFrom = null; }
   })(t0);
