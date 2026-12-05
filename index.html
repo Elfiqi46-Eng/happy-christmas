@@ -1146,7 +1146,8 @@ const BG_SOUND = {
 };
 // four songs, one of them playing at a time: two audio elements take turns so a switch can cross-fade with no silence
 // each song carries its own trim so the four sit at the same loudness when she switches; 0.6 stays the master
-const SONGS = [{ src: "bg-sound.mp3", gain: 1.00 }, { src: "song-2.mp3", gain: 1.37 }, { src: "song-3.mp3", gain: 1.67 }, { src: "song-4.mp3", gain: 0.39 }];   // trims measured against bg-sound's own loudness
+// the four files are already levelled to the same loudness, so every trim is 1.00; the table stays here as the tuning knob
+const SONGS = [{ src: "bg-sound.mp3", gain: 1.00 }, { src: "song-2.mp3", gain: 1.00 }, { src: "song-3.mp3", gain: 1.00 }, { src: "song-4.mp3", gain: 1.00 }];
 const SONG_KEY = "mayoya_song";
 const bgEl = document.getElementById("bg"), bgEl2 = document.getElementById("bg2");
 const musEl = document.getElementById("mus"), musList = document.getElementById("muslist");
