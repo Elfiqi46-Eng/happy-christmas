@@ -26,6 +26,22 @@
   #lock, #cd, #sub { transition: opacity .6s ease; }
   .gone { display: none; }
   #lock.fade, #cd.fade, #sub.fade { opacity: 0; }
+  #starhint, #starsecret { position: fixed; left: 50%; transform: translateX(-50%); width: max-content; max-width: 82%; box-sizing: border-box;
+    text-align: center; direction: rtl; pointer-events: none; opacity: 0; padding: 8px 14px; border-radius: 12px;
+    border: 1px solid rgba(255,200,120,.45); background: rgba(8,10,18,.9); box-shadow: 0 0 16px rgba(255,170,90,.22);
+    transition: opacity .5s ease; font: 13px/1.5 "Noto Naskh Arabic", "Noto Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, Arial, sans-serif;
+    color: rgba(255,214,150,.95); text-shadow: 0 0 10px rgba(255,150,60,.55); }
+  #starhint { top: 30%; }
+  #starsecret { top: 44%; color: rgba(255,205,215,.97); text-shadow: 0 0 12px rgba(255,120,150,.6); font-size: 15px; }
+  #starcount { position: fixed; left: 50%; top: 38%; transform: translateX(-50%); width: max-content; max-width: 88%; box-sizing: border-box;
+    text-align: center; direction: rtl; pointer-events: none; opacity: 0; padding: 10px 16px 9px; border-radius: 12px;
+    border: 1px solid rgba(255,200,120,.45); background: rgba(8,10,18,.9); box-shadow: 0 0 16px rgba(255,170,90,.22);
+    transition: opacity .5s ease; color: rgba(255,214,150,.95); text-shadow: 0 0 10px rgba(255,150,60,.55); }
+  #ccwrap { display: flex; gap: 12px; justify-content: center; align-items: flex-end; }
+  #ccwrap .cc { display: flex; flex-direction: column; align-items: center; min-width: 42px; }
+  #ccwrap b { font: bold 20px/1.15 Menlo, Consolas, "DejaVu Sans Mono", monospace; letter-spacing: .5px; color: #ffd89a; }
+  #ccwrap i { font: 10px/1.4 "Noto Naskh Arabic", "Noto Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, Arial, sans-serif; font-style: normal; color: rgba(255,214,150,.72); }
+  #ccline { margin-top: 7px; font: 14px/1.5 "Noto Naskh Arabic", "Noto Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, Arial, sans-serif; color: rgba(255,205,215,.97); text-shadow: 0 0 12px rgba(255,120,150,.6); }
   #bmsg { display: none; white-space: pre-line; text-align: center; direction: rtl; font: 13px/1.5 "Noto Naskh Arabic", "Noto Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, Arial, sans-serif; letter-spacing: 0;
     color: rgba(255,205,215,.96); text-shadow: 0 0 8px rgba(255,120,150,.5); }
   @keyframes glow { 0%,100% { box-shadow: 0 0 10px rgba(255,170,90,.18), inset 0 0 14px rgba(255,170,90,.05); } 50% { box-shadow: 0 0 20px rgba(255,170,90,.4), inset 0 0 22px rgba(255,170,90,.12); } }
@@ -43,6 +59,17 @@
   <div id="bmsg" lang="ar"></div>
 </div>
 <div id="start" dir="rtl" lang="ar"><span>المسي الشاشة</span></div>
+<div id="starhint"></div>
+<div id="starsecret"></div>
+<div id="starcount">
+  <div id="ccwrap">
+    <div class="cc"><b id="ccd">0</b><i>يوم</i></div>
+    <div class="cc"><b id="cch">00</b><i>ساعة</i></div>
+    <div class="cc"><b id="ccm">00</b><i>دقيقة</i></div>
+    <div class="cc"><b id="ccs">00</b><i>ثانية</i></div>
+  </div>
+  <div id="ccline">ربنا يديمك في حياتي</div>
+</div>
 <audio id="bg" src="bg-sound.mp3" loop preload="auto" playsinline style="position:fixed;left:-4px;bottom:-4px;width:1px;height:1px;opacity:0"></audio>
 <script>
 "use strict";
@@ -64,6 +91,7 @@ const ROT_SPEED = 17.85;           // degrees per second
 const Y0 = -1, Y1 = 1;             // tree bottom / top (world units)
 const ROWS_REF = 76;               // reference grid height in rows
 const RED = [.95, .15, .15], GOLD = [1, .78, .22], BLUE = [.2, .35, .95];
+const D_RED = [.42, .06, .08], D_GOLD = [.40, .26, .04], D_GREEN = [.06, .30, .14], D_WARM = [.42, .22, .05];   // day-mode banner tints
 const GREEN_BOX = [.15, .7, .3], WHITE = [1, 1, 1], WARM = [1, .85, .45];
 
 // ---------- helpers ----------
@@ -183,6 +211,24 @@ const CR = Float32Array.from(P.r), CG = Float32Array.from(P.g), CB = Float32Arra
 // ---------- starfield ----------
 const stars = [];
 { const r = rng32(3); for (let i = 0; i < 330; i++) stars.push({ u: r(), v: r(), ph: r() * TAU, big: r() < 0.35 }); }
+// ---------- a sky that grows: one new star on every visit after the first, at most one a day, up to 30 ----------
+const GROW_KEY = "mayoya-2027-stars", GROW_MAX = 30;
+let growN = 0;
+{
+  const d = new Date(), today = d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+  try {
+    let rec = null;
+    try { const raw = localStorage.getItem(GROW_KEY); rec = raw ? JSON.parse(raw) : null; } catch (e) { rec = null; }
+    if (!rec || typeof rec.n !== "number" || !isFinite(rec.n)) {          // first visit, or cleared storage: start over, add nothing today
+      growN = 0; localStorage.setItem(GROW_KEY, JSON.stringify({ n: 0, day: today }));
+    } else {
+      growN = Math.max(0, Math.min(GROW_MAX, Math.floor(rec.n)));
+      if (rec.day !== today && growN < GROW_MAX) { growN++; localStorage.setItem(GROW_KEY, JSON.stringify({ n: growN, day: today })); }
+    }
+  } catch (e) { growN = 0; }                                             // storage blocked: the page still works, it just does not grow
+}
+const grownStars = [];
+{ const r = rng32(97); for (let i = 0; i < GROW_MAX; i++) grownStars.push({ u: r(), v: r(), ph: r() * TAU }); }
 
 // ---------- canvas / grid ----------
 const cv = document.getElementById("c"), ctx = cv.getContext("2d");
@@ -221,7 +267,11 @@ function frame(t) {
     putCell(x, y, gi("."), [.55, .62, .8], 0.18 + 0.05 * Math.sin(t + x * 0.3), 1e8);
   for (const s of stars) {
     const x = Math.floor(s.u * cols), y = Math.floor(s.v * (rows - 14 * rows / ROWS_REF));
-    putCell(x, y, gi(s.big ? "+" : "."), [.9, .93, 1], (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2 + s.ph))) * (s.big ? 1 : 0.8), 1e8);
+    putCell(x, y, gi(s.big ? "+" : "."), DAY_SKY ? [1, .95, .85] : [.9, .93, 1], (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2 + s.ph))) * (s.big ? 1 : 0.8) * (DAY_SKY ? 0.35 : 1), 1e8);
+  }
+  for (let i = 0; i < growN; i++) {                                      // her stars: same sky, a little steadier and brighter
+    const s = grownStars[i], x = Math.floor(s.u * cols), y = Math.floor(s.v * (rows - 14 * rows / ROWS_REF));
+    putCell(x, y, gi("+"), DAY_SKY ? [1, .96, .86] : [1, .97, .88], (0.62 + 0.38 * (0.5 + 0.5 * Math.sin(t * 1.3 + s.ph))) * (DAY_SKY ? 0.6 : 1.2), 1e8);
   }
   const ang = ROT_SPEED * t * Math.PI / 180, ca = Math.cos(ang), sa = Math.sin(ang);
   const tilt = 0.12, ct = Math.cos(tilt), st = Math.sin(tilt);
@@ -270,9 +320,10 @@ function frame(t) {
     }
   }
   const topRow = Math.max(4, Math.round(0.10 * rows));
-  banner(TOP_LINE1, topRow, [RED, GOLD, GREEN_BOX], 2);
-  banner(TOP_LINE2, topRow + 6, [GOLD, RED, GREEN_BOX], 2);
-  banner(NAME_LINE, rows - Math.round(9 * rows / ROWS_REF), [WARM, RED, GOLD], 2);
+  const B1 = [RED, GOLD, GREEN_BOX], B2 = [GOLD, RED, GREEN_BOX], B3 = [WARM, RED, GOLD];
+  banner(TOP_LINE1, topRow, B1, 2);
+  banner(TOP_LINE2, topRow + 6, B2, 2);
+  banner(NAME_LINE, rows - Math.round(9 * rows / ROWS_REF), B3, 2);
   let letters = 0; for (let i = 0; i < bufCh.length; i++) if (bufCh[i]) letters++;
   info = { rot: (ROT_SPEED * t) % 360, lights, letters };
 }
@@ -293,6 +344,108 @@ function oneHeart(seed, age, boost) {
   const x = cxPx + (hsh(seed) - 0.5) * 0.9 * S + Math.sin(age * 1.3 + hsh(seed + 1) * 6) * 14;
   const y = cyPx + (hsh(seed + 2) * 1.3 - 0.45) * S - age * (26 + hsh(seed + 3) * 22);
   heart(x, y, 7 + hsh(seed + 4) * 8, HEART_COLS[Math.floor(hsh(seed + 5) * 4)], Math.min(a, 0.95));
+}
+// ---------- the unlock burst: the tree flares, sparks fall from the sky, hearts rise out of the box ----------
+let boomT = null;
+const boomSparks = [], boomHearts = [];
+function startBoom() {
+  boomT = (typeof t === "number") ? t : 0;
+  boomSparks.length = 0; boomHearts.length = 0;
+  for (let i = 0; i < 90; i++) {
+    boomSparks.push({ x: hsh(i * 1.7) * W, y: -20 - hsh(i * 2.3) * H * 0.55,
+      vy: 90 + hsh(i * 3.1) * 150, vx: (hsh(i * 4.7) - 0.5) * 30,
+      len: 3 + hsh(i * 5.3) * 7, life: 1.6 + hsh(i * 6.1) * 1.6, ph: hsh(i * 7.9) * 6.28,
+      col: ["#fff6d8", "#ffd98a", "#ffb457"][i % 3] });
+  }
+  for (let i = 0; i < 30; i++) {
+    boomHearts.push({ u: hsh(i * 9.1), delay: hsh(i * 11.3) * 1.1, life: 2.6 + hsh(i * 12.7) * 1.4,
+      sway: 8 + hsh(i * 13.9) * 18, sz: 6 + hsh(i * 15.1) * 9, col: HEART_COLS[i % 4] });
+  }
+}
+function drawBoom() {
+  if (boomT === null) return;
+  const age = t - boomT;
+  if (age < 0 || age > 5) return;
+  for (const sp of boomSparks) {                       // sparks falling from above
+    if (age > sp.life) continue;
+    const a = clamp(1 - age / sp.life, 0, 1);
+    const y = sp.y + sp.vy * age + 40 * age * age;
+    const x = sp.x + sp.vx * age + Math.sin(age * 3 + sp.ph) * 6;
+    ctx.globalAlpha = a * 0.95; ctx.strokeStyle = sp.col; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - sp.len * (0.6 + 0.4 * a)); ctx.stroke();
+  }
+  const br = box.getBoundingClientRect();               // hearts rising out of the box, up to the top of the sky
+  const bx = br.left + br.width / 2, by = br.top + 6;
+  for (const h of boomHearts) {
+    const a2 = age - h.delay; if (a2 < 0 || a2 > h.life) continue;
+    const u2 = a2 / h.life, al = Math.sin(Math.PI * u2) * 0.85;
+    const x = bx + (h.u - 0.5) * br.width * 0.9 + Math.sin(a2 * 2.2 + h.u * 6) * h.sway;
+    const y = by - u2 * (by + 40);
+    heart(x, y, h.sz, h.col, Math.max(0, al));
+  }
+  const fl = Math.exp(-age / 0.55);                     // the whole tree flares at once
+  if (fl > 0.01) {
+    const g = ctx.createRadialGradient(cxPx, cyPx, 0, cxPx, cyPx, S * 1.5);
+    g.addColorStop(0, "rgba(255,236,190," + (0.55 * fl) + ")");
+    g.addColorStop(0.55, "rgba(255,190,110," + (0.22 * fl) + ")");
+    g.addColorStop(1, "rgba(255,170,90,0)");
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = g;
+    ctx.fillRect(cxPx - S * 1.6, cyPx - S * 1.8, S * 3.2, S * 3.6); ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+// ---------- her name as a constellation, before the tree builds ----------
+const CONST_LETTERS = [
+  [[0,100],[0,0],[50,62],[100,0],[100,100]],                       // M
+  [[142,100],[142,46],[154,32],[176,32],[188,46],[188,100]], [[142,72],[188,72]],   // a
+  [[218,32],[244,74]], [[268,32],[218,112]],                        // y
+  [[318,44],[330,34],[358,34],[370,44],[370,96],[358,106],[330,106],[318,96],[318,44]],  // o
+  [[398,32],[424,74]], [[448,32],[398,112]],                        // y
+  [[478,100],[478,46],[490,32],[512,32],[524,46],[524,100]], [[478,72],[524,72]]    // a
+];
+function drawConstellation(tt) {
+  const a0 = clamp((tt - 0.4) / 1.0, 0, 1), a1 = clamp((tt - 3.6) / 1.6, 0, 1);
+  const mv = DAY_SKY ? clamp((tt - 2.1) / 1.2, 0, 1) : 0;            // daylight: the stars travel into the sun
+  const a = a0 * (DAY_SKY ? 1 : (1 - a1)) * (1 - 0.8 * mv);
+  if (a <= 0.01) return;
+  const sx = W * 0.78, sy = H * 0.2, ease = mv * mv * (3 - 2 * mv);
+  const sc = Math.min(W * 0.62 / 530, H * 0.18 / 112), x0 = W / 2 - 265 * sc, y0 = H * 0.3 - 56 * sc;
+  ctx.save(); ctx.globalAlpha = a * (1 - mv); ctx.strokeStyle = "rgba(190,215,255,.32)"; ctx.lineWidth = 1;
+  for (const line of CONST_LETTERS) {
+    ctx.beginPath();
+    line.forEach((p, i) => { const x = x0 + p[0] * sc, y = y0 + p[1] * sc; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.stroke();
+    for (const p of line) {
+      const px0 = x0 + p[0] * sc, py0 = y0 + p[1] * sc;
+      const x = px0 + (sx - px0) * ease, y = py0 + (sy - py0) * ease;
+      const tw = 0.7 + 0.3 * Math.sin(tt * 3 + px0 * 0.05);
+      const rr = 7 * (1 - 0.55 * mv);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rr);
+      g.addColorStop(0, "rgba(235,244,255," + (0.9 * tw) + ")"); g.addColorStop(0.4, "rgba(170,205,255," + (0.35 * tw) + ")"); g.addColorStop(1, "rgba(150,190,255,0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rr, 0, TAU); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255," + (0.9 * tw) + ")"; ctx.beginPath(); ctx.arc(x, y, 1.3, 0, TAU); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+// ---------- the sky follows her local time ----------
+const LOCAL_HOUR = new Date().getHours();
+const DAY_SKY = LOCAL_HOUR >= 6 && LOCAL_HOUR < 18;
+const OPEN_DELAY = DAY_SKY ? 3.6 : 0;      // in daylight the tree waits for the constellation to become the sun
+if (DAY_SKY) document.body.style.background = "linear-gradient(180deg,#16233d 0%,#3a4a6b 38%,#c98a5a 78%,#f0b57a 100%)";
+function drawSun(tt) {
+  if (!DAY_SKY) return;
+  const form = clamp((tt - 2.7) / 1.1, 0, 1);                        // blooms exactly as the stars arrive
+  if (form <= 0.01) return;
+  const t = tt, x = W * 0.78, y = H * 0.2, r = Math.min(W, H) * 0.075 * (0.4 + 0.6 * form), pul = 1 + 0.03 * Math.sin(t * 0.9);
+  ctx.save(); ctx.globalAlpha = form;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r * 4.2);
+  g.addColorStop(0, "rgba(255,244,214,.95)"); g.addColorStop(0.18, "rgba(255,226,160,.55)");
+  g.addColorStop(0.5, "rgba(255,190,120,.18)"); g.addColorStop(1, "rgba(255,170,90,0)");
+  ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, r * 4.2 * pul, 0, TAU); ctx.fill(); ctx.restore();
+  ctx.fillStyle = "rgba(255,248,225,.95)"; ctx.beginPath(); ctx.arc(x, y, r * pul, 0, TAU); ctx.fill();
+  ctx.restore();
 }
 function drawSky(t) {
   // shooting star: one every ~8s at a pseudo-random moment, crosses the upper sky
@@ -334,9 +487,61 @@ function drawSky(t) {
   ctx.globalAlpha = 1;
 }
 // a small glowing star on its own wider, faster loop; the back half is drawn before the tree, the front half after it
+// ---------- the tappable star: it runs from her finger, and four taps give up the secret ----------
+const STAR_SECRET = "";                                            // his hidden message goes here (one line)
+const STAR_HINT = "(الفضول هيموتك صح 😂) اضغطي تاني";
+const STAR_PAD = 30;                                               // forgiving hit radius, in pixels
+const starHintEl = document.getElementById("starhint"), starSecretEl = document.getElementById("starsecret");
+const starCountEl = document.getElementById("starcount");
+const ccD = document.getElementById("ccd"), ccH = document.getElementById("cch"), ccM = document.getElementById("ccm"), ccS = document.getElementById("ccs");
+// 29 September 2026, 18:43 Africa/Cairo = 15:43 UTC (Egypt is on EEST, UTC+3, on that date)
+const CC_START = Date.UTC(2026, 8, 29, 15, 43, 0);
+let ccTick = null;
+function ccFill() {
+  const s = Math.max(0, Math.floor((Date.now() - CC_START) / 1000));
+  ccD.textContent = String(Math.floor(s / 86400));
+  ccH.textContent = String(Math.floor(s % 86400 / 3600)).padStart(2, "0");
+  ccM.textContent = String(Math.floor(s % 3600 / 60)).padStart(2, "0");
+  ccS.textContent = String(s % 60).padStart(2, "0");
+}
+function ccShow(ms) {
+  ccFill(); clearInterval(ccTick); starCountEl.style.opacity = 1;
+  ccTick = setInterval(ccFill, 250);
+  starTextTimer = setTimeout(() => { starCountEl.style.opacity = 0; clearInterval(ccTick); }, ms);
+}
+let starTapCount = 0, starTapTimer = null, starTextTimer = null, starFlee = null, starHead = { x: -9999, y: -9999 };
+function fleeStar() {
+  const rx = Math.min(W * 0.14, 58), ry = Math.min(H * 0.045, 30), m = 10;
+  const cx = rx + m + Math.random() * Math.max(10, W - 2 * (rx + m));
+  const top = Math.max(ry + 14, H * 0.2), bot = Math.max(top + 10, H * 0.58);      // clear of the top lines and of the message panel
+  const cy = top + Math.random() * (bot - top);
+  starFlee = { cx, cy, rx, ry };
+}
+function starText(el, txt, ms) {
+  clearTimeout(starTextTimer); clearInterval(ccTick);
+  starHintEl.style.opacity = 0; starSecretEl.style.opacity = 0; starCountEl.style.opacity = 0;
+  if (!txt) return;
+  el.textContent = txt; el.style.opacity = 1;
+  starTextTimer = setTimeout(() => { starHintEl.style.opacity = 0; starSecretEl.style.opacity = 0; }, ms);
+}
+function starTap() {
+  starTapCount++;
+  clearTimeout(starTapTimer);
+  starTapTimer = setTimeout(() => { starTapCount = 0; starText(null, "", 0); starFlee = null; }, 6000);   // she stopped: nothing stays stuck, star goes home
+  if (starTapCount <= 2) fleeStar();
+  else if (starTapCount === 3) starText(starHintEl, STAR_HINT, 6000);
+  else { starText(null, "", 0); ccShow(8000); starTapCount = 0; clearTimeout(starTapTimer); starFlee = null; }   // star goes home and orbits as before
+}
+function starHit(x, y) {
+  if (t <= T_STAR) return false;
+  const dx = x - starHead.x, dy = y - starHead.y;
+  return dx * dx + dy * dy <= STAR_PAD * STAR_PAD;
+}
 function starOrbit(t, front) {
   if (t <= T_STAR) return;
-  const fade = clamp((t - T_STAR) / 2, 0, 1), cx0 = cxPx, cy0 = cyPx - 0.05 * S, rx = 1.02 * S, ry = 0.34 * S, TR = 26;
+  const fade = clamp((t - T_STAR) / 2, 0, 1), fl = starFlee,
+    cx0 = fl ? fl.cx : cxPx, cy0 = fl ? fl.cy : cyPx - 0.05 * S, rx = fl ? fl.rx : 1.02 * S, ry = fl ? fl.ry : 0.34 * S, TR = 26;
+  { const ah = t * 0.85 + 1.0, dxh = Math.cos(ah) * rx; starHead = { x: cx0 + dxh, y: cy0 + Math.sin(ah) * ry - dxh * 0.14 }; }
   for (let k = TR; k >= 0; k--) {
     const tt = t - k * 0.04, ang = tt * 0.85 + 1.0, dpt = Math.sin(ang);
     if ((dpt >= 0) !== front) continue;
@@ -359,12 +564,26 @@ function draw(t, paused) {
   extra.length = 0;
   frame(t);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = "#05060a"; ctx.fillRect(0, 0, W, H);
+  if (DAY_SKY) {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#16233d"); g.addColorStop(0.38, "#3a4a6b"); g.addColorStop(0.78, "#c98a5a"); g.addColorStop(1, "#f0b57a");
+    ctx.fillStyle = g;
+  } else ctx.fillStyle = "#05060a";
+  ctx.fillRect(0, 0, W, H);
+  if (DAY_SKY && t > T_MSG) {                          // one continuous sky: dark at the very top and bottom, clear in the middle, no band edges
+    const sa = clamp((t - T_MSG) / 0.9, 0, 1);
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    const stop = (p, a) => g.addColorStop(p, `rgba(6,8,16,${(a * sa).toFixed(3)})`);
+    stop(0.00, 0.90); stop(0.14, 0.84); stop(0.30, 0.54); stop(0.42, 0.24);
+    stop(0.52, 0.10); stop(0.62, 0.30); stop(0.72, 0.60); stop(0.80, 0.85); stop(1.00, 0.92);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  drawConstellation(tRaw);
   starOrbit(t, false);
   ctx.font = `bold ${Math.round(ch * 1.0 * 10) / 10}px Menlo, Consolas, "DejaVu Sans Mono", "Courier New", monospace`;
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   const cl = v => Math.round(clamp(v, 0, 1) * 255);
-  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+  if (!DAY_SKY || t > 0) for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
     const i = y * cols + x, c = bufCh[i]; if (!c) continue;
     const br = Math.min(bufBr[i], 1.3);
     ctx.fillStyle = `rgb(${cl(bufR[i] * br)},${cl(bufG[i] * br)},${cl(bufB[i] * br)})`;
@@ -377,6 +596,8 @@ function draw(t, paused) {
   }
   starOrbit(t, true);
   drawSky(t);
+  drawSun(tRaw);
+  drawBoom();
   boxRevealed = t > T_MSG + 1;
   { const o = clamp((t - T_MSG - 1) / 1.5, 0, 1); box.style.opacity = o; box.style.pointerEvents = o > 0.9 ? "auto" : "none"; }
   // HUD
@@ -455,6 +676,16 @@ const startEl = document.getElementById("start"), box = document.getElementById(
 const nowMs = () => Date.now();
 const TYPE_MS = 60, OPEN_MS = 1400;
 let boxRevealed = false, started = false, boxState = "init", typeTimer = null, subTimer = null;
+// ---------- a returning visit after the unlock day: no second boom, just a small "you came back" line ----------
+const SEEN_KEY = "mayoya-2027-opened";
+let returningVisit = false;
+try { returningVisit = Date.now() > COUNTDOWN_TARGET && localStorage.getItem(SEEN_KEY) === "1"; } catch (e) {}
+function returningSequence() {
+  boxState = "open";
+  box.classList.remove("locked"); box.classList.add("msg");
+  for (const el of [lockEl, cdEl, subEl]) el.classList.add("gone");
+  bmsgEl.style.display = "block"; bmsgEl.textContent = unseal();
+}
 function layoutBox() {
   const top = cyPx + S * 1.27 + 6, row = rows - Math.round(9 * rows / ROWS_REF), nameTop = (row + 0.55) * ch - ch * 1.15;
   const bh = Math.round(Math.max(84, nameTop - 8 - top));
@@ -481,7 +712,9 @@ function unseal() {
 }
 function unlockSequence() {
   boxState = "opening";
+  try { localStorage.setItem(SEEN_KEY, "1"); } catch (e) {}
   box.classList.remove("locked"); box.classList.add("flash"); lockEl.classList.add("open");
+  startBoom();
   cdEl.innerHTML = colorize("2027 is here"); subEl.textContent = "unlocked";
   if (typeof t === "number") bursts.push(t);
   setTimeout(() => {
@@ -501,6 +734,7 @@ function updateBox() {
   if (!boxRevealed) return;
   const rem = COUNTDOWN_TARGET - nowMs();
   if (rem > 0) { boxState = boxState === "init" ? "locked" : boxState; if (boxState === "locked") cdEl.innerHTML = colorize(fmt(rem)); }
+  else if (returningVisit && (boxState === "init" || boxState === "locked")) returningSequence();
   else if (boxState === "init" || boxState === "locked") unlockSequence();
 }
 function boxTap() {
@@ -539,14 +773,14 @@ document.addEventListener("visibilitychange", () => {
 
 // ---------- main loop ----------
 const fixed = new URLSearchParams(location.search).get("t");
-let t = 0, paused = false, last = performance.now();
-if (fixed !== null) { startEl.style.display = "none"; started = true; t = parseFloat(fixed) || 0; paused = true; draw(t, false); window.__ready = true; }
+let t = 0, tRaw = 0, paused = false, last = performance.now();
+if (fixed !== null) { startEl.style.display = "none"; started = true; t = parseFloat(fixed) || 0; tRaw = t; paused = true; draw(t, false); window.__ready = true; }
 else {
   addEventListener("keydown", e => { if (e.code === "Space") { paused = !paused; e.preventDefault(); } else if (e.key === "r" || e.key === "R") t = 0; });
   // first touch: music starts and the tree begins to build (click/touchend are what iOS accepts for starting audio)
   function begin() {
     if (started) return;
-    started = true; t = 0; last = performance.now();
+    started = true; t = 0; tRaw = 0; last = performance.now();
     startBg();
     if (BG_SOUND.withMusic) Music.start();
     startEl.classList.add("fade"); setTimeout(() => { startEl.style.display = "none"; }, 1300);
@@ -556,11 +790,12 @@ else {
     if (!started) return;
     const onBox = !!(e.target && e.target.closest && e.target.closest("#box"));
     if (onBox) { boxTap(); return; }           // touching the box: shake and say not yet (before midnight)
+    if (starHit(e.clientX, e.clientY)) { starTap(); return; }   // touching the star: it runs
     paused = !paused;                          // tapping elsewhere pauses, as before
   });
   (function loop(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    if (!paused && started) t += dt;
+    if (!paused && started) { tRaw += dt; t = Math.max(0, tRaw - OPEN_DELAY); }
     draw(t, paused);
     requestAnimationFrame(loop);
   })(last);
