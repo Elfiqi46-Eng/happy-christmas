@@ -52,7 +52,7 @@ const TOP_LINE1 = "stay with me";
 const TOP_LINE2 = "in 2027";
 const NAME_LINE = "I love you Mayoya";
 const ORBIT_TEXT = "Mayoya";
-const CREDIT = "@dwcminh.ascii";
+const CREDIT = "Made by ENG-Yusuf Fiqi";
 const SEALED = "tOuh1qDn9LgQ67+05aDroOYN67rqn7XLWbb8uZTql+qGtOBZt964q+qXEu/AudG287mH67MS7u651rfeQfWV6IDvyrjzT4n+tbA66p+1zKHHoOIN67oS7ui487bxuKfqmuu9TbjxT6HQ9ZrptO/KQaDloc/0tum47u6480+g5fS46JUXtOtZt8i4peqd671NuPFPoOf0s+iE7ulBodyg6fWVEOqAtOmg61m5iuu06o605KHec7ilEuiY7uy5z7b9uKcS6Ibv2rjxt8i4qhLpse/Cud5PoOkN6pjqnbXSoOqh2PS4EOqQtOWg7KDl9ZXptz21yaHCocn0sRDrvU25wLfVuKnqmuu9TZHm9/uDsJbfiriP/N2Awe4=";   // message, lightly obfuscated (not real security)
 const SEAL_KEY = "mayoya-2027";
 const COUNTDOWN_TARGET = Date.UTC(2026, 11, 31, 22, 0, 0);   // 1 Jan 2027 00:00 Cairo (UTC+2 in winter)
@@ -382,11 +382,10 @@ function draw(t, paused) {
   ctx.font = `${f}px Menlo, Consolas, "DejaVu Sans Mono", monospace`;
   ctx.textAlign = "right"; ctx.fillStyle = "rgb(255,196,90)";
   ctx.fillText(`● t ${t.toFixed(2)}s`, W - 14, 18);
-  ctx.textAlign = "left"; const by = H - f * 3.4 - 6;
-  ctx.fillStyle = "rgb(176,168,196)"; ctx.fillText(CREDIT, 14, by);
-  ctx.fillStyle = "rgb(96,104,122)";
-  ctx.fillText(`rotation ${info.rot.toFixed(2).padStart(6, "0")}°     lights  ${String(info.lights).padStart(3)}`, 14, by + f * 1.5);
-  ctx.fillText(`letters ${info.letters.toLocaleString("en-US")}`, 14, by + f * 2.7);
+  ctx.textAlign = "left";
+  ctx.font = `${Math.max(10, Math.round(ch * 0.95))}px Menlo, Consolas, "DejaVu Sans Mono", monospace`;
+  ctx.fillStyle = "rgb(118,112,134)";
+  ctx.fillText(CREDIT, 14, H - 12);
   if (paused) { ctx.textAlign = "right"; ctx.fillStyle = "rgb(255,196,90)"; ctx.fillText("paused", W - 14, H - 12); }
 }
 
