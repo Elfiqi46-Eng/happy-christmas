@@ -57,6 +57,21 @@
   #starledger b { font: 600 13px/1 "Noto Naskh Arabic", "Noto Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, Arial, sans-serif; color: rgba(255,230,186,.9); letter-spacing: .3px; }
   #bmsg { display: none; white-space: pre-line; text-align: center; direction: rtl; font: 13px/1.5 "Noto Naskh Arabic", "Noto Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, Arial, sans-serif; letter-spacing: 0;
     color: rgba(255,205,215,.96); text-shadow: 0 0 8px rgba(255,120,150,.5); }
+  #mus { position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 6; width: 34px; height: 34px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; opacity: 0; pointer-events: none;
+    transition: opacity .8s ease, background .2s ease, border-color .2s ease; border: 1px solid rgba(255,200,120,.42); background: rgba(10,12,22,.55);
+    color: rgba(255,214,150,.85); font: 12px/1 Menlo, Consolas, "DejaVu Sans Mono", monospace; letter-spacing: .5px;
+    box-shadow: 0 0 10px rgba(255,170,90,.16); -webkit-tap-highlight-color: transparent; }
+  #mus.on { opacity: 1; pointer-events: auto; }
+  #mus.open { background: rgba(18,20,32,.88); border-color: rgba(255,200,120,.7); }
+  #muslist { position: fixed; right: 10px; bottom: calc(54px + env(safe-area-inset-bottom, 0px)); z-index: 6; display: flex; flex-direction: column; gap: 3px;
+    padding: 6px; border-radius: 12px; border: 1px solid rgba(255,200,120,.4); background: rgba(8,10,18,.92); box-shadow: 0 0 16px rgba(255,170,90,.2);
+    opacity: 0; pointer-events: none; transform: translateY(6px); transition: opacity .22s ease, transform .22s ease; }
+  #muslist.open { opacity: 1; pointer-events: auto; transform: none; }
+  #muslist button { min-width: 64px; padding: 9px 12px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; text-align: left;
+    font: 12px/1.1 Menlo, Consolas, "DejaVu Sans Mono", monospace; letter-spacing: .5px; color: rgba(255,214,150,.66); -webkit-tap-highlight-color: transparent; }
+  #muslist button.cur { color: #ffd89a; background: rgba(255,190,120,.13); }
+  body.land #mus { right: 10px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
   @keyframes glow { 0%,100% { box-shadow: 0 0 10px rgba(255,170,90,.18), inset 0 0 14px rgba(255,170,90,.05); } 50% { box-shadow: 0 0 20px rgba(255,170,90,.4), inset 0 0 22px rgba(255,170,90,.12); } }
   @keyframes shake { 0%,100% { transform: translateX(0); } 15% { transform: translateX(-9px); } 30% { transform: translateX(9px); } 45% { transform: translateX(-6px); } 60% { transform: translateX(6px); } 75% { transform: translateX(-3px); } 90% { transform: translateX(3px); } }
   @keyframes flash { 0% { box-shadow: 0 0 6px rgba(255,220,150,.3); } 25% { box-shadow: 0 0 46px rgba(255,220,150,.95), inset 0 0 30px rgba(255,220,150,.5); } 100% { box-shadow: 0 0 14px rgba(255,170,90,.22), inset 0 0 18px rgba(255,170,90,.07); } }
@@ -115,6 +130,9 @@
 <div class="gift" id="gift3" role="button" aria-label="gift three" style="--g1:#8fd3ff"><i></i></div>
 <div id="giftview"><div id="giftclose">×</div><img id="giftimg" alt=""><div id="giftcard" dir="rtl" lang="ar"></div></div>
 <audio id="bg" src="bg-sound.mp3" loop preload="auto" playsinline style="position:fixed;left:-4px;bottom:-4px;width:1px;height:1px;opacity:0"></audio>
+<audio id="bg2" loop preload="none" playsinline style="position:fixed;left:-4px;bottom:-4px;width:1px;height:1px;opacity:0"></audio>
+<button id="mus" aria-label="Music">&#9834;1</button>
+<div id="muslist" role="menu"><button data-i="0">&#9834; 1</button><button data-i="1">&#9834; 2</button><button data-i="2">&#9834; 3</button><button data-i="3">&#9834; 4</button></div>
 <script>
 "use strict";
 /* ASCII Christmas tree: a rotating 3D point cloud drawn as coloured glyphs.
@@ -1126,25 +1144,60 @@ const BG_SOUND = {
   volume: 0.6,        // 0..1, how loud the background sound plays
   withMusic: false    // false = the mp3 is the only sound (what he chose) | true = the generated song plays over it again
 };
-const bgEl = document.getElementById("bg");
-bgEl.volume = BG_SOUND.volume;
-let bgStarted = false;
+// four songs, one of them playing at a time: two audio elements take turns so a switch can cross-fade with no silence
+const SONGS = ["bg-sound.mp3", "song-2.mp3", "song-3.mp3", "song-4.mp3"];
+const SONG_KEY = "mayoya_song";
+const bgEl = document.getElementById("bg"), bgEl2 = document.getElementById("bg2");
+const musEl = document.getElementById("mus"), musList = document.getElementById("muslist");
+let songIdx = 0, curEl = bgEl, altEl = bgEl2, bgStarted = false, fadeRaf = 0, fadeFrom = null;
+try { const saved = parseInt(localStorage.getItem(SONG_KEY), 10); if (saved >= 0 && saved < SONGS.length) songIdx = saved; } catch (e) {}
+curEl.src = SONGS[songIdx]; curEl.volume = BG_SOUND.volume; altEl.volume = 0;
+function markSong() {
+  [...musList.children].forEach((b, i) => b.classList.toggle("cur", i === songIdx));
+  musEl.textContent = "\u266a" + (songIdx + 1);
+}
+markSong();
 function startBg() {
-  if (bgStarted || !bgEl.getAttribute("src")) return;
-  const pr = bgEl.play();
+  if (bgStarted || !curEl.getAttribute("src")) return;
+  const pr = curEl.play();
   if (pr && pr.catch) pr.catch(() => { bgStarted = false; });      // blocked: the next tap tries again
   else bgStarted = true;
 }
 bgEl.addEventListener("playing", () => { bgStarted = true; });
 bgEl.addEventListener("error", () => { bgStarted = false; });
+function switchSong(i) {
+  if (i === songIdx || i < 0 || i >= SONGS.length) return;
+  const from = curEl, to = altEl;
+  cancelAnimationFrame(fadeRaf);
+  if (fadeFrom) fadeFrom.volume = BG_SOUND.volume;                  // a switch inside a switch settles the older one
+  fadeFrom = from;
+  to.pause(); to.src = SONGS[i]; to.loop = true; to.volume = 0;
+  try { to.currentTime = 0; } catch (e) {}
+  const pr = to.play();
+  if (pr && pr.catch) pr.catch(() => {});
+  const t0 = performance.now(), D = 420;
+  (function step(now) {
+    const u = Math.min(1, (now - t0) / D), e = u * u * (3 - 2 * u);   // smoothstep, so neither side jumps
+    from.volume = BG_SOUND.volume * (1 - e); to.volume = BG_SOUND.volume * e;
+    if (u < 1) fadeRaf = requestAnimationFrame(step);
+    else { from.pause(); try { from.currentTime = 0; } catch (err) {} curEl = to; altEl = from; fadeFrom = null; }
+  })(t0);
+  songIdx = i; markSong();
+  try { localStorage.setItem(SONG_KEY, String(i)); } catch (e) {}
+  bgStarted = true;
+}
+function openList(on) { musList.classList.toggle("open", on); musEl.classList.toggle("open", on); }
+musEl.addEventListener("click", e => { e.stopPropagation(); openList(!musList.classList.contains("open")); });
+musList.addEventListener("click", e => { const b = e.target.closest("button[data-i]"); if (!b) return; switchSong(+b.dataset.i); openList(false); });
+document.addEventListener("pointerdown", e => { if (!(e.target && e.target.closest && e.target.closest("#mus, #muslist"))) openList(false); }, true);
 // the soft bloom the lights and hearts used to take from the song's chord changes now follows the mp3's clock
 function pulse() {
   if (BG_SOUND.withMusic) return Music.pulse;
-  return bgStarted && !bgEl.paused ? Math.exp(-((bgEl.currentTime % 2.0) / 0.55)) : 0;
+  return bgStarted && !curEl.paused ? Math.exp(-((curEl.currentTime % 2.0) / 0.55)) : 0;
 }
 // iOS pauses media when the page is hidden or the phone locks; pick it back up when it returns
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && started && bgStarted && bgEl.paused) bgEl.play().catch(() => {});
+  if (!document.hidden && started && bgStarted && curEl.paused) curEl.play().catch(() => {});
 });
 
 // ---------- main loop ----------
@@ -1161,12 +1214,14 @@ else {
     try { askMotion(); } catch (e) {}                                  // iPhone asks here, inside her tap
     if (BG_SOUND.withMusic) Music.start();
     startEl.classList.add("fade"); setTimeout(() => { startEl.style.display = "none"; }, 1300);
+    musEl.classList.add("on");
     setTimeout(() => { if (growN > 0) ledgerEl.style.opacity = 1; }, 2400);
   }
   startEl.addEventListener("click", begin); startEl.addEventListener("touchend", begin);
   addEventListener("pointerdown", e => {
     if (!started) return;
     if (gvOpen || (e.target && e.target.closest && e.target.closest(".gift, #giftview"))) return;
+    if (e.target && e.target.closest && e.target.closest("#mus, #muslist")) return;   // the music control is not a tap on the scene
     const onBox = !!(e.target && e.target.closest && e.target.closest("#box"));
     if (onBox) { boxTap(); return; }           // touching the box: shake and say not yet (before midnight)
     lastTouch = performance.now();                             // any touch at all stops the breathing at once
