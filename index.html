@@ -3,24 +3,60 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Merry Christmas 2026</title>
+<title>stay with me in 2027</title>
 <style>
   html, body { margin: 0; height: 100%; background: #05060a; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; }
+  #start { position: fixed; inset: 0; z-index: 10; background: #000; display: flex; align-items: center; justify-content: center; transition: opacity 1.2s ease; cursor: pointer; }
+  #start.fade { opacity: 0; pointer-events: none; }
+  #start span { font: 18px "Noto Naskh Arabic", "Noto Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, Arial, sans-serif; color: rgba(255,214,150,.85); animation: pulse 2.6s ease-in-out infinite; }
+  #box { position: fixed; left: 7%; right: 7%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    padding: 6px 12px; opacity: 0; pointer-events: none; border: 1px solid rgba(255,200,120,.55); border-radius: 14px; background: rgba(10,12,22,.74); cursor: pointer;
+    box-shadow: 0 0 14px rgba(255,170,90,.22), inset 0 0 18px rgba(255,170,90,.07); -webkit-tap-highlight-color: transparent; }
+  #box.locked { animation: glow 3.2s ease-in-out infinite; }
+  #box.shake { animation: shake .5s; }
+  #box.flash { animation: flash 1.6s ease-out; }
+  #lock svg { width: 26px; height: 26px; display: block; overflow: visible; }
+  #shackle { transform-origin: 16px 11px; transition: transform .9s cubic-bezier(.3,1.4,.5,1); }
+  #lock.open #shackle { transform: translateY(-1.5px) rotate(-38deg); }
+  #cd { font: bold 15px Menlo, Consolas, "DejaVu Sans Mono", monospace; letter-spacing: 1px; white-space: nowrap; }
+  #sub { font: 11px Menlo, Consolas, "DejaVu Sans Mono", monospace; letter-spacing: 1.5px; color: rgba(255,214,150,.72); }
+  #lock, #cd, #sub { transition: opacity .6s ease; }
+  .gone { display: none; }
+  #lock.fade, #cd.fade, #sub.fade { opacity: 0; }
+  #bmsg { display: none; white-space: pre-line; text-align: center; direction: rtl; font: 13px/1.5 "Noto Naskh Arabic", "Noto Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, Arial, sans-serif; letter-spacing: 0;
+    color: rgba(255,205,215,.96); text-shadow: 0 0 8px rgba(255,120,150,.5); }
+  @keyframes glow { 0%,100% { box-shadow: 0 0 10px rgba(255,170,90,.18), inset 0 0 14px rgba(255,170,90,.05); } 50% { box-shadow: 0 0 20px rgba(255,170,90,.4), inset 0 0 22px rgba(255,170,90,.12); } }
+  @keyframes shake { 0%,100% { transform: translateX(0); } 15% { transform: translateX(-9px); } 30% { transform: translateX(9px); } 45% { transform: translateX(-6px); } 60% { transform: translateX(6px); } 75% { transform: translateX(-3px); } 90% { transform: translateX(3px); } }
+  @keyframes flash { 0% { box-shadow: 0 0 6px rgba(255,220,150,.3); } 25% { box-shadow: 0 0 46px rgba(255,220,150,.95), inset 0 0 30px rgba(255,220,150,.5); } 100% { box-shadow: 0 0 14px rgba(255,170,90,.22), inset 0 0 18px rgba(255,170,90,.07); } }
+  @keyframes pulse { 0%,100% { opacity: .35; } 50% { opacity: .85; } }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="box" class="locked">
+  <div id="lock"><svg viewBox="0 0 24 24" fill="none" stroke="#ffc766" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path id="shackle" d="M8 11V7.5a4 4 0 0 1 8 0V11"/><rect x="5" y="11" width="14" height="10" rx="2.5" fill="rgba(255,199,102,.18)"/><circle cx="12" cy="16" r="1.2" fill="#ffc766"/></svg></div>
+  <div id="cd"></div>
+  <div id="sub">locked until 1 Jan 2027</div>
+  <div id="bmsg" lang="ar"></div>
+</div>
+<div id="start" dir="rtl" lang="ar"><span>المسي الشاشة</span></div>
 <script>
 "use strict";
 /* ASCII Christmas tree: a rotating 3D point cloud drawn as coloured glyphs.
    Keys: Space pause | R restart.  Add ?t=12 to the URL to freeze at 12 seconds. */
 
 // ---------- settings (edit these) ----------
-const MESSAGE = "MERRY CHRISTMAS 2026";
+const TOP_LINE1 = "stay with me";
+const TOP_LINE2 = "in 2027";
+const NAME_LINE = "I love you Mayoya";
+const ORBIT_TEXT = "Mayoya";
 const CREDIT = "@dwcminh.ascii";
+const SEALED = "tOuh1qDn9LgQ67+05aDroOYN67rqn7XLWbb8uZTql+qGtOBZt964q+qXEu/AudG287mH67MS7u651rfeQfWV6IDvyrjzT4n+tbA66p+1zKHHoOIN67oS7ui487bxuKfqmuu9TbjxT6HQ9ZrptO/KQaDloc/0tum47u6480+g5fS46JUXtOtZt8i4peqd671NuPFPoOf0s+iE7ulBodyg6fWVEOqAtOmg61m5iuu06o605KHec7ilEuiY7uy5z7b9uKcS6Ibv2rjxt8i4qhLpse/Cud5PoOkN6pjqnbXSoOqh2PS4EOqQtOWg7KDl9ZXptz21yaHCocn0sRDrvU25wLfVuKnqmuu9TZHm9/uDsJbfiriP/N2Awe4=";   // message, lightly obfuscated (not real security)
+const SEAL_KEY = "mayoya-2027";
+const COUNTDOWN_TARGET = Date.UTC(2026, 11, 31, 22, 0, 0);   // 1 Jan 2027 00:00 Cairo (UTC+2 in winter)
 const GLYPHS = "xX%&WM#$@O8*+=SKZ";
-const T_GROW = 6.0, T_BALLS = [5, 9], T_LIGHTS = [6, 10.5], T_STAR = 10.5, T_GIFTS = [11, 14.5], T_MSG = 12.5;
+const T_GROW = 5.0, T_BALLS = [4, 7.5], T_LIGHTS = [4.6, 9.9], T_STAR = 10.0, T_GIFTS = [8.6, 11.8], T_MSG = 10.0;   // tree builds over ~10s from the first touch; star + text land on the 3rd chord change
 const ROT_SPEED = 17.85;           // degrees per second
 const Y0 = -1, Y1 = 1;             // tree bottom / top (world units)
 const ROWS_REF = 76;               // reference grid height in rows
@@ -196,7 +232,7 @@ function frame(t) {
     let r = CR[i], g = CG[i], b = CB[i], light = 0.7 + 0.5 * clamp(-z * 0.8 + 0.5, 0, 1) * BASE[i];
     if (k === NEEDLE && age < 0.5) { const f = age / 0.5; r = r * f + 1 - f; g = g * f + 1 - f; b = b * f + 1 - f; }
     let c = 1 + GL[i];
-    if (k === LIGHT) { light = 0.8 + 0.2 * (0.55 + 0.45 * Math.sin(t * 4 + PH[i])); c = gi("@"); }
+    if (k === LIGHT) { light = 0.8 + 0.2 * (0.55 + 0.45 * Math.sin(t * 4 + PH[i])) + 0.3 * Music.pulse; c = gi("@"); }
     else if (k === BALL) { light = 0.7 + 0.35 * clamp(-z * 1.2 + 0.5, 0, 1); c = gi(GL[i] % 2 ? "0" : "O"); }
     else if (k === GIFT) { light = 0.7 + 0.35 * clamp(-z * 1.2 + 0.5, 0, 1); c = gi(GL[i] % 3 === 0 ? "X" : "#"); }
     else if (k === RIBBON) light = 0.7 + 0.35 * clamp(-z * 1.2 + 0.5, 0, 1);
@@ -205,31 +241,112 @@ function frame(t) {
   }
   // light count for the HUD (grows as bulbs switch on)
   for (let k = 0; k < N; k += 10) if (KIND[k] === LIGHT && t > T0[k]) lights++;
-  // banner
-  if (t > T_MSG) {
-    const row = rows - Math.round(9 * rows / ROWS_REF), x0 = Math.floor((cols - MESSAGE.length * 2) / 2);
-    const shown = Math.min(MESSAGE.length, Math.floor((t - T_MSG) * 10));
-    for (let y = row - 1; y <= row + 1; y++) for (let x = Math.max(x0 - 3, 0); x < x0 + shown * 2 + 3; x++) if (y >= 0 && y < rows && x < cols) bufCh[y * cols + x] = 0;
-    const tints = [RED, GOLD, GREEN_BOX];
+  // banners: two lines at the top, her name at the bottom
+  function banner(text, row, tints, sc) {
+    if (t <= T_MSG) return;
+    const sp = 1.5 * sc;
+    const x0 = Math.floor((cols - text.length * sp) / 2);
+    const shown = text.length, fadeIn = clamp((t - T_MSG) / 2.5, 0, 1);
+    if (shown <= 0) return;
+    for (let y = Math.floor(row - sc); y <= row + sc; y++) for (let x = Math.max(x0 - 3, 0); x < x0 + shown * sp + 3; x++) if (y >= 0 && y < rows && x < cols) bufCh[y * cols + x] = 0;
     for (let i = 0; i < shown; i++) {
-      const chr = MESSAGE[i]; if (chr === " ") continue;
-      const tint = tints[(Math.floor(i / 2) + Math.floor(t * 1.5)) % 3];
-      const idx = ALL.indexOf(chr);
-      putChar(x0 + i * 2, row, chr, tint, 0.85 + 0.25 * Math.sin(t * 5 + i));
+      const chr = text[i]; if (chr === " ") continue;
+      const tint = tints[(Math.floor(i / 2) + Math.floor(t * 1.5)) % tints.length];
+      putChar(x0 + i * sp, row, chr, tint, (0.85 + 0.25 * Math.sin(t * 5 + i)) * fadeIn, sc);
     }
   }
+  const topRow = Math.max(4, Math.round(0.10 * rows));
+  banner(TOP_LINE1, topRow, [RED, GOLD, GREEN_BOX], 2);
+  banner(TOP_LINE2, topRow + 6, [GOLD, RED, GREEN_BOX], 2);
+  banner(NAME_LINE, rows - Math.round(9 * rows / ROWS_REF), [WARM, RED, GOLD], 2);
   let letters = 0; for (let i = 0; i < bufCh.length; i++) if (bufCh[i]) letters++;
   info = { rot: (ROT_SPEED * t) % 360, lights, letters };
 }
 // banner letters are drawn from their own char so they can use any glyph
 const extra = [];
-function putChar(x, y, chr, col, br) { extra.push([x, y, chr, col, br]); }
+function putChar(x, y, chr, col, br, sc) { extra.push([x, y, chr, col, br, sc || 1]); }
 
+const hsh = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+function heart(x, y, sz, color, a) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(sz / 16, sz / 16); ctx.globalAlpha = a; ctx.fillStyle = color;
+  ctx.beginPath(); ctx.moveTo(0, 5); ctx.bezierCurveTo(-10, -2, -6, -9, 0, -4); ctx.bezierCurveTo(6, -9, 10, -2, 0, 5); ctx.fill(); ctx.restore();
+}
+const HEART_COLS = ["#ff7a9c", "#ff4f7d", "#ffb3c7", "#ff9ab8"];
+function oneHeart(seed, age, boost) {
+  const LIFE = 6;
+  if (age < 0 || age > LIFE) return;
+  const u = age / LIFE, a = Math.sin(Math.PI * u) * 0.7 * boost;
+  const x = cxPx + (hsh(seed) - 0.5) * 0.9 * S + Math.sin(age * 1.3 + hsh(seed + 1) * 6) * 14;
+  const y = cyPx + (hsh(seed + 2) * 1.3 - 0.45) * S - age * (26 + hsh(seed + 3) * 22);
+  heart(x, y, 7 + hsh(seed + 4) * 8, HEART_COLS[Math.floor(hsh(seed + 5) * 4)], Math.min(a, 0.95));
+}
+function drawSky(t) {
+  // shooting star: one every ~8s at a pseudo-random moment, crosses the upper sky
+  if (t > 3) {
+    const k = Math.floor(t / 8), st0 = k * 8 + 1 + hsh(k * 3.1) * 5, age = t - st0, D = 1.1;
+    if (age >= 0 && age <= D) {
+      const dir = hsh(k + 9) < 0.5 ? 1 : -1, x0 = W * (dir > 0 ? 0.05 + hsh(k + 1) * 0.25 : 0.95 - hsh(k + 1) * 0.25), y0 = H * (0.05 + hsh(k + 2) * 0.2);
+      const u = age / D, len = W * 0.55, hx = x0 + dir * len * u, hy = y0 + len * 0.38 * u;
+      const tx = hx - dir * W * 0.16, ty = hy - W * 0.16 * 0.38;
+      const g = ctx.createLinearGradient(tx, ty, hx, hy);
+      g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(255,255,255," + (0.9 * Math.sin(Math.PI * u)) + ")");
+      ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255," + Math.sin(Math.PI * u) + ")"; ctx.beginPath(); ctx.arc(hx, hy, 2, 0, TAU); ctx.fill();
+    }
+  }
+  // hearts: a soft steady trickle, plus a burst on each chord change when music plays
+  if (t > 8) {
+    const boost = 1 + 0.35 * Music.pulse;
+    for (let k = Math.floor(t / 0.9) - 7; k <= Math.floor(t / 0.9); k++) if (k > 8 / 0.9) oneHeart(k * 7.3, t - k * 0.9, boost);
+    for (const b of bursts) if (t - b < 8) for (let i = 0; i < 5; i++) oneHeart(b * 91 + i * 13.7 + 500, t - b - i * 0.15, boost);
+  }
+  // the letters of the name orbit the tree in a slow ellipse; behind = smaller and dimmer, in front = bigger and brighter
+  if (t > T_MSG) {
+    const fade = clamp((t - T_MSG) / 2, 0, 1), cx0 = cxPx, cy0 = cyPx + 0.45 * S, rx = 0.95 * S, ry = 0.2 * S, name = ORBIT_TEXT, n = name.length;
+    const cols3 = [RED, GOLD, GREEN_BOX, WARM], list = [];
+    for (let i = 0; i < n; i++) {
+      const ang = t * 0.45 + i * TAU / n, dpt = Math.sin(ang);     // dpt > 0: in front
+      list.push({ ch: name[i], x: cx0 + Math.cos(ang) * rx, y: cy0 + dpt * ry, dpt, c: cols3[i % cols3.length] });
+    }
+    list.sort((p, q) => p.dpt - q.dpt);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (const L of list) {
+      const k = (L.dpt + 1) / 2, a2 = (0.35 + 0.65 * k) * fade, sz = Math.round((ch * (1.2 + 0.9 * k)) * 10) / 10 * 1.6;
+      ctx.font = `bold ${sz}px Menlo, Consolas, "DejaVu Sans Mono", "Courier New", monospace`;
+      ctx.fillStyle = `rgba(${Math.round(L.c[0] * 255)},${Math.round(L.c[1] * 255)},${Math.round(L.c[2] * 255)},${a2})`;
+      ctx.fillText(L.ch, L.x, L.y);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+// a small glowing star on its own wider, faster loop; the back half is drawn before the tree, the front half after it
+function starOrbit(t, front) {
+  if (t <= T_STAR) return;
+  const fade = clamp((t - T_STAR) / 2, 0, 1), cx0 = cxPx, cy0 = cyPx - 0.05 * S, rx = 1.02 * S, ry = 0.34 * S, TR = 26;
+  for (let k = TR; k >= 0; k--) {
+    const tt = t - k * 0.04, ang = tt * 0.85 + 1.0, dpt = Math.sin(ang);
+    if ((dpt >= 0) !== front) continue;
+    const dx = Math.cos(ang) * rx, x = cx0 + dx, y = cy0 + dpt * ry - dx * 0.14;     // slightly tilted ellipse
+    const q = 1 - k / TR, depth = 0.4 + 0.6 * (dpt + 1) / 2, a = Math.pow(q, 1.6) * depth * fade;
+    if (a <= 0.01) continue;
+    const r = (1.2 + 2.6 * q) * (0.75 + 0.5 * (dpt + 1) / 2);
+    ctx.fillStyle = `rgba(255,232,160,${a * 0.8})`;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+    if (k === 0) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, 14 * (0.7 + 0.5 * (dpt + 1) / 2));
+      g.addColorStop(0, `rgba(255,248,210,${0.95 * depth * fade})`); g.addColorStop(0.35, `rgba(255,214,120,${0.45 * depth * fade})`); g.addColorStop(1, "rgba(255,200,100,0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 14, 0, TAU); ctx.fill();
+      ctx.strokeStyle = `rgba(255,250,225,${0.8 * depth * fade})`; ctx.lineWidth = 1; ctx.beginPath();
+      ctx.moveTo(x - 7, y); ctx.lineTo(x + 7, y); ctx.moveTo(x, y - 7); ctx.lineTo(x, y + 7); ctx.stroke();
+    }
+  }
+}
 function draw(t, paused) {
   extra.length = 0;
   frame(t);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = "#05060a"; ctx.fillRect(0, 0, W, H);
+  starOrbit(t, false);
   ctx.font = `bold ${Math.round(ch * 1.0 * 10) / 10}px Menlo, Consolas, "DejaVu Sans Mono", "Courier New", monospace`;
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   const cl = v => Math.round(clamp(v, 0, 1) * 255);
@@ -239,10 +356,15 @@ function draw(t, paused) {
     ctx.fillStyle = `rgb(${cl(bufR[i] * br)},${cl(bufG[i] * br)},${cl(bufB[i] * br)})`;
     ctx.fillText(ALL[c], (x + 0.5) * cw, (y + 0.55) * ch);
   }
-  for (const [x, y, chr, col, br] of extra) {
+  for (const [x, y, chr, col, br, sc] of extra) {
+    ctx.font = `bold ${Math.round(ch * sc * 10) / 10}px Menlo, Consolas, "DejaVu Sans Mono", "Courier New", monospace`;
     ctx.fillStyle = `rgb(${cl(col[0] * br)},${cl(col[1] * br)},${cl(col[2] * br)})`;
     ctx.fillText(chr, (x + 0.5) * cw, (y + 0.55) * ch);
   }
+  starOrbit(t, true);
+  drawSky(t);
+  boxRevealed = t > T_MSG + 1;
+  { const o = clamp((t - T_MSG - 1) / 1.5, 0, 1); box.style.opacity = o; box.style.pointerEvents = o > 0.9 ? "auto" : "none"; }
   // HUD
   const f = Math.max(10, Math.round(ch * 1.25));
   ctx.font = `${f}px Menlo, Consolas, "DejaVu Sans Mono", monospace`;
@@ -256,16 +378,143 @@ function draw(t, paused) {
   if (paused) { ctx.textAlign = "right"; ctx.fillStyle = "rgb(255,196,90)"; ctx.fillText("paused", W - 14, H - 12); }
 }
 
+
+// ---------- music: slow soft arpeggio, made with Web Audio (no audio files) ----------
+const bursts = [];   // times (page clock) of chord changes, hearts burst on each
+const Music = (function () {
+  let lastBeat = -1e9, ac = null, master = null, started = false, timer = null, nextT = 0, step = 0;
+  const BPM_STEP = 0.62;                       // seconds per note: slow and calm
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  // Cmaj7 | Am7 | Fmaj7 | G6  (MIDI): bass note + arpeggio shape
+  const CHORDS = [
+    { bass: 36, notes: [60, 64, 67, 71] },
+    { bass: 33, notes: [60, 64, 67, 69] },
+    { bass: 41, notes: [60, 64, 65, 69] },
+    { bass: 43, notes: [59, 62, 67, 64] }
+  ];
+  const SHAPE = [0, 1, 2, 3, 2, 1, 2, 1];      // 8 steps per chord
+  function note(m, when, dur, vol) {
+    const o1 = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain();
+    o1.type = "sine"; o2.type = "triangle";
+    o1.frequency.value = hz(m); o2.frequency.value = hz(m + 12);
+    const g2 = ac.createGain(); g2.gain.value = 0.12;
+    o1.connect(g); o2.connect(g2); g2.connect(g);
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(vol, when + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    g.connect(master);
+    o1.start(when); o2.start(when); o1.stop(when + dur + 0.05); o2.stop(when + dur + 0.05);
+  }
+  function beatAt(when, big) {
+    setTimeout(() => { lastBeat = performance.now(); if (big && typeof t === "number") bursts.push(t); }, Math.max(0, (when - ac.currentTime) * 1000));
+  }
+  function schedule() {
+    while (nextT < ac.currentTime + 1.5) {
+      const ci = Math.floor(step / 8) % CHORDS.length, k = step % 8, c = CHORDS[ci];
+      if (k === 0) { note(c.bass, nextT, 4.5, 0.22); beatAt(nextT, true); }
+      else if (k % 2 === 0) beatAt(nextT, false);
+      note(c.notes[SHAPE[k]] + (k === 6 ? 12 : 0), nextT, 2.4, 0.15 + 0.03 * ((k + 1) % 2));
+      step++; nextT += BPM_STEP;
+    }
+  }
+  function start() {
+    if (started) return;
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    started = true;
+    ac = new AC();
+    master = ac.createGain(); master.gain.value = 0;
+    // soft reverb-ish echo
+    const dly = ac.createDelay(1.0); dly.delayTime.value = 0.38;
+    const fb = ac.createGain(); fb.gain.value = 0.38;
+    const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2200;
+    master.connect(lp); lp.connect(ac.destination);
+    lp.connect(dly); dly.connect(fb); fb.connect(dly); dly.connect(ac.destination);
+    if (ac.state === "suspended") ac.resume();
+    master.gain.setTargetAtTime(0.22, ac.currentTime, 1.5);     // gentle fade-in, low volume
+    nextT = ac.currentTime + 0.1; schedule();
+    timer = setInterval(schedule, 400);
+    window.__music = "playing";
+  }
+  return { start, get started() { return started; }, get pulse() { return Math.exp(-(performance.now() - lastBeat) / 650); } };
+})();
+const startEl = document.getElementById("start"), box = document.getElementById("box"), lockEl = document.getElementById("lock"),
+  cdEl = document.getElementById("cd"), subEl = document.getElementById("sub"), bmsgEl = document.getElementById("bmsg");
+const nowMs = () => Date.now();
+const TYPE_MS = 60, OPEN_MS = 1400;
+let boxRevealed = false, started = false, boxState = "init", typeTimer = null, subTimer = null;
+function layoutBox() {
+  const top = cyPx + S * 1.27 + 6, row = rows - Math.round(9 * rows / ROWS_REF), nameTop = (row + 0.55) * ch - ch * 1.15;
+  box.style.top = Math.round(top) + "px"; box.style.height = Math.round(Math.max(84, nameTop - 8 - top)) + "px";
+}
+addEventListener("resize", layoutBox); layoutBox();
+function colorize(txt) {
+  const cs = ["#f22626", "#ffc738", "#26b34d", "#ffd973"]; let k = 0, out = "";
+  for (const c of txt) { if (c === " ") { out += " "; continue; } out += `<span style="color:${cs[k++ % cs.length]}">${c}</span>`; }
+  return out;
+}
+function fmt(ms) {
+  const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), p = n => String(n).padStart(2, "0");
+  return (d > 0 ? d + "d " : "") + p(Math.floor(s % 86400 / 3600)) + "h " + p(Math.floor(s % 3600 / 60)) + "m " + p(s % 60) + "s";
+}
+function unseal() {
+  const raw = atob(SEALED), u = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i) ^ SEAL_KEY.charCodeAt(i % SEAL_KEY.length);
+  return new TextDecoder().decode(u);
+}
+function unlockSequence() {
+  boxState = "opening";
+  box.classList.remove("locked"); box.classList.add("flash"); lockEl.classList.add("open");
+  cdEl.innerHTML = colorize("2027 is here"); subEl.textContent = "unlocked";
+  if (typeof t === "number") bursts.push(t);
+  setTimeout(() => {
+    for (const el of [lockEl, cdEl, subEl]) el.classList.add("fade");
+    setTimeout(() => {
+      for (const el of [lockEl, cdEl, subEl]) el.classList.add("gone");
+      bmsgEl.style.display = "block";
+      const text = unseal();
+      const chars = (typeof Intl !== "undefined" && Intl.Segmenter) ? Array.from(new Intl.Segmenter("ar", { granularity: "grapheme" }).segment(text), x => x.segment) : Array.from(text);
+      let i = 0;   // whole grapheme clusters, so Arabic joining and emoji are never split
+      typeTimer = setInterval(() => { i++; bmsgEl.textContent = chars.slice(0, i).join(""); if (i >= chars.length) { clearInterval(typeTimer); boxState = "open"; } }, TYPE_MS);
+    }, 650);
+  }, OPEN_MS);
+}
+function updateBox() {
+  if (!boxRevealed) return;
+  const rem = COUNTDOWN_TARGET - nowMs();
+  if (rem > 0) { boxState = boxState === "init" ? "locked" : boxState; if (boxState === "locked") cdEl.innerHTML = colorize(fmt(rem)); }
+  else if (boxState === "init" || boxState === "locked") unlockSequence();
+}
+function boxTap() {
+  if (boxState !== "locked") return;
+  box.classList.remove("shake"); void box.offsetWidth; box.classList.add("shake");
+  subEl.textContent = "not time yet \u2665"; clearTimeout(subTimer);
+  subTimer = setTimeout(() => { subEl.textContent = "locked until 1 Jan 2027"; }, 2200);
+}
+updateBox(); setInterval(updateBox, 250);
+
 // ---------- main loop ----------
 const fixed = new URLSearchParams(location.search).get("t");
 let t = 0, paused = false, last = performance.now();
-if (fixed !== null) { t = parseFloat(fixed) || 0; paused = true; draw(t, false); window.__ready = true; }
+if (fixed !== null) { startEl.style.display = "none"; started = true; t = parseFloat(fixed) || 0; paused = true; draw(t, false); window.__ready = true; }
 else {
   addEventListener("keydown", e => { if (e.code === "Space") { paused = !paused; e.preventDefault(); } else if (e.key === "r" || e.key === "R") t = 0; });
-  addEventListener("pointerdown", () => { paused = !paused; });
+  // first touch: music starts and the tree begins to build (click/touchend are what iOS accepts for starting audio)
+  function begin() {
+    if (started) return;
+    started = true; t = 0; last = performance.now();
+    Music.start();
+    startEl.classList.add("fade"); setTimeout(() => { startEl.style.display = "none"; }, 1300);
+  }
+  startEl.addEventListener("click", begin); startEl.addEventListener("touchend", begin);
+  addEventListener("pointerdown", e => {
+    if (!started) return;
+    const onBox = !!(e.target && e.target.closest && e.target.closest("#box"));
+    if (onBox) { boxTap(); return; }           // touching the box: shake and say not yet (before midnight)
+    paused = !paused;                          // tapping elsewhere pauses, as before
+  });
   (function loop(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    if (!paused) t += dt;
+    if (!paused && started) t += dt;
     draw(t, paused);
     requestAnimationFrame(loop);
   })(last);
