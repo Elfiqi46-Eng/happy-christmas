@@ -41,6 +41,7 @@
   <div id="bmsg" lang="ar"></div>
 </div>
 <div id="start" dir="rtl" lang="ar"><span>المسي الشاشة</span></div>
+<audio id="bg" src="bg-sound.mp3" loop preload="auto" playsinline style="position:fixed;left:-4px;bottom:-4px;width:1px;height:1px;opacity:0"></audio>
 <script>
 "use strict";
 /* ASCII Christmas tree: a rotating 3D point cloud drawn as coloured glyphs.
@@ -93,7 +94,7 @@ function add(x, y, z, col, kind, t0, o) {
 }
 function build() {
   // needles: whorls of drooping branches, denser at the bottom
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 22; i++) {
     const y = Y0 + 0.02 + (Y1 - Y0 - 0.08) * i / 23;
     const u = (y - Y0) / (Y1 - Y0), R = envelope(y) + 0.05, nb = Math.floor(6 + 12 * (1 - u));
     for (let b = 0; b < nb; b++) {
@@ -110,6 +111,13 @@ function build() {
         add(x, yy, z, col, NEEDLE, (yy - Y0) / (Y1 - Y0) * T_GROW, { base: 0.5 + 0.5 * s });
       }
     }
+  }
+  // the crown: a slim leader that tapers to a point, so the tree ends in a tip instead of a blunt stub
+  for (let k = 0; k < 1500; k++) {
+    const f = 1 - Math.pow(rnd(), 0.56), y = 0.72 + (Y1 - 0.72) * f;
+    const R = (0.16 * Math.pow(1 - f, 0.78) + 0.008) * (0.35 + 0.65 * Math.sqrt(rnd())), phi = rnd() * TAU;
+    const col = rnd() < 0.05 ? WHITE : [0.10 + 0.12 * rnd(), 0.44 + 0.30 * rnd(), 0.18 + 0.14 * rnd()];
+    add(Math.cos(phi) * R, y, Math.sin(phi) * R, col, NEEDLE, (y - Y0) / (Y1 - Y0) * T_GROW, { base: 0.7 });
   }
   // dark inner cone so nothing shows through the branches
   for (let k = 0; k < 6000; k++) {
@@ -138,9 +146,13 @@ function build() {
     for (const p of sph10) add(c[0] + p[0] * 0.03, c[1] + p[1] * 0.03, c[2] + p[2] * 0.03, col, LIGHT, t0, { c, ph });
   }
   // star on top
-  for (let k = 0; k < 1200; k++) {
-    const ang = rnd() * TAU, rr = 0.12 * (0.55 + 0.45 * Math.cos(5 * ang)) * Math.sqrt(rnd());
-    add(Math.cos(ang) * rr, Y1 + 0.09 + Math.sin(ang) * rr, (rnd() - 0.5) * 0.05, GOLD, STAR, T_STAR);
+  for (let k = 0; k < 760; k++) {                                  // five-point outline
+    const ang = TAU * k / 760, rr = 0.17 * (0.34 + 0.66 * Math.pow(Math.abs(Math.cos(2.5 * ang)), 1.7));
+    add(Math.cos(ang) * rr, Y1 + 0.075 + Math.sin(ang) * rr, (rnd() - 0.5) * 0.04, GOLD, STAR, T_STAR);
+  }
+  for (let k = 0; k < 220; k++) {                                  // bright core
+    const ang = rnd() * TAU, rr = 0.05 * Math.sqrt(rnd());
+    add(Math.cos(ang) * rr, Y1 + 0.075 + Math.sin(ang) * rr, (rnd() - 0.5) * 0.04, [1, .95, .78], STAR, T_STAR, { ph: 1 });
   }
   // gifts: [angle, radius, size, body, ribbon]
   const gifts = [[0.15, 0.95, [.10, .09, .10], RED, GOLD], [1.9, 0.76, [.09, .08, .09], GOLD, RED],
@@ -232,11 +244,11 @@ function frame(t) {
     let r = CR[i], g = CG[i], b = CB[i], light = 0.7 + 0.5 * clamp(-z * 0.8 + 0.5, 0, 1) * BASE[i];
     if (k === NEEDLE && age < 0.5) { const f = age / 0.5; r = r * f + 1 - f; g = g * f + 1 - f; b = b * f + 1 - f; }
     let c = 1 + GL[i];
-    if (k === LIGHT) { light = 0.8 + 0.2 * (0.55 + 0.45 * Math.sin(t * 4 + PH[i])) + 0.3 * Music.pulse; c = gi("@"); }
+    if (k === LIGHT) { light = 0.8 + 0.2 * (0.55 + 0.45 * Math.sin(t * 4 + PH[i])) + 0.3 * pulse(); c = gi("@"); }
     else if (k === BALL) { light = 0.7 + 0.35 * clamp(-z * 1.2 + 0.5, 0, 1); c = gi(GL[i] % 2 ? "0" : "O"); }
     else if (k === GIFT) { light = 0.7 + 0.35 * clamp(-z * 1.2 + 0.5, 0, 1); c = gi(GL[i] % 3 === 0 ? "X" : "#"); }
     else if (k === RIBBON) light = 0.7 + 0.35 * clamp(-z * 1.2 + 0.5, 0, 1);
-    else if (k === STAR) { light = 0.9 + 0.1 * Math.sin(t * 6) + flash; c = gi("#"); }
+    else if (k === STAR) { light = 0.9 + 0.1 * Math.sin(t * 6) + flash; c = gi(PH[i] > 0.5 ? "#" : "+"); }
     bufCh[idx] = c; bufR[idx] = r; bufG[idx] = g; bufB[idx] = b; bufBr[idx] = Math.min(light, 1.4); bufZ[idx] = z2;
   }
   // light count for the HUD (grows as bulbs switch on)
@@ -296,7 +308,7 @@ function drawSky(t) {
   }
   // hearts: a soft steady trickle, plus a burst on each chord change when music plays
   if (t > 8) {
-    const boost = 1 + 0.35 * Music.pulse;
+    const boost = 1 + 0.35 * pulse();
     for (let k = Math.floor(t / 0.9) - 7; k <= Math.floor(t / 0.9); k++) if (k > 8 / 0.9) oneHeart(k * 7.3, t - k * 0.9, boost);
     for (const b of bursts) if (t - b < 8) for (let i = 0; i < 5; i++) oneHeart(b * 91 + i * 13.7 + 500, t - b - i * 0.15, boost);
   }
@@ -492,6 +504,32 @@ function boxTap() {
 }
 updateBox(); setInterval(updateBox, 250);
 
+// ---------- background sound: the mp3 that sits next to this page ----------
+const BG_SOUND = {
+  volume: 0.6,        // 0..1, how loud the background sound plays
+  withMusic: false    // false = the mp3 is the only sound (what he chose) | true = the generated song plays over it again
+};
+const bgEl = document.getElementById("bg");
+bgEl.volume = BG_SOUND.volume;
+let bgStarted = false;
+function startBg() {
+  if (bgStarted || !bgEl.getAttribute("src")) return;
+  const pr = bgEl.play();
+  if (pr && pr.catch) pr.catch(() => { bgStarted = false; });      // blocked: the next tap tries again
+  else bgStarted = true;
+}
+bgEl.addEventListener("playing", () => { bgStarted = true; });
+bgEl.addEventListener("error", () => { bgStarted = false; });
+// the soft bloom the lights and hearts used to take from the song's chord changes now follows the mp3's clock
+function pulse() {
+  if (BG_SOUND.withMusic) return Music.pulse;
+  return bgStarted && !bgEl.paused ? Math.exp(-((bgEl.currentTime % 2.0) / 0.55)) : 0;
+}
+// iOS pauses media when the page is hidden or the phone locks; pick it back up when it returns
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && started && bgStarted && bgEl.paused) bgEl.play().catch(() => {});
+});
+
 // ---------- main loop ----------
 const fixed = new URLSearchParams(location.search).get("t");
 let t = 0, paused = false, last = performance.now();
@@ -502,7 +540,8 @@ else {
   function begin() {
     if (started) return;
     started = true; t = 0; last = performance.now();
-    Music.start();
+    startBg();
+    if (BG_SOUND.withMusic) Music.start();
     startEl.classList.add("fade"); setTimeout(() => { startEl.style.display = "none"; }, 1300);
   }
   startEl.addEventListener("click", begin); startEl.addEventListener("touchend", begin);
