@@ -653,16 +653,22 @@ function moonPhase() {
   return age / SYNODIC;                                            // 0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter
 }
 const MOON_PHASE = moonPhase();
-function moonPath(x, y, r, phase, lit) {                            // one limb arc closed by the terminator ellipse
+function moonPath(x, y, r, phase) {                                 // the lit part only: one limb arc closed by the terminator ellipse
   const th = 2 * Math.PI * phase, rx = Math.abs(r * Math.cos(th)), bulgeRight = Math.cos(th) > 0;
   const waxing = phase < 0.5;                                      // waxing: the lit limb is on the right
-  const rightSide = lit ? !waxing === false && waxing : !waxing;   // lit keeps the waxing limb, unlit keeps the other
   ctx.beginPath();
-  if (lit ? waxing : !waxing) { ctx.arc(x, y, r, -Math.PI / 2, Math.PI / 2, lit ? false : true); ctx.ellipse(x, y, rx, r, 0, Math.PI / 2, -Math.PI / 2, bulgeRight); }
-  else { ctx.arc(x, y, r, -Math.PI / 2, Math.PI / 2, lit ? true : false); ctx.ellipse(x, y, rx, r, 0, Math.PI / 2, -Math.PI / 2, !bulgeRight); }
+  if (waxing) { ctx.arc(x, y, r, -Math.PI / 2, Math.PI / 2, false); ctx.ellipse(x, y, rx, r, 0, Math.PI / 2, -Math.PI / 2, bulgeRight); }
+  else { ctx.arc(x, y, r, -Math.PI / 2, Math.PI / 2, true); ctx.ellipse(x, y, rx, r, 0, Math.PI / 2, -Math.PI / 2, !bulgeRight); }
   ctx.closePath();
 }
-function moonShadow(x, y, r, phase) { moonPath(x, y, r, phase, false); }
+function moonShadow(x, y, r, phase) {                              // the unlit part: one limb arc closed by the terminator ellipse
+  const th = 2 * Math.PI * phase, rx = Math.abs(r * Math.cos(th)), bulgeRight = Math.cos(th) > 0;
+  const waxing = phase < 0.5;
+  ctx.beginPath();
+  if (waxing) { ctx.arc(x, y, r, -Math.PI / 2, Math.PI / 2, true); ctx.ellipse(x, y, rx, r, 0, Math.PI / 2, -Math.PI / 2, bulgeRight); }
+  else { ctx.arc(x, y, r, -Math.PI / 2, Math.PI / 2, false); ctx.ellipse(x, y, rx, r, 0, Math.PI / 2, -Math.PI / 2, !bulgeRight); }
+  ctx.closePath();
+}
 function drawSun(tt) {
   if (!DAY_SKY) return;
   const form = clamp((tt - 2.7) / 1.1, 0, 1);                        // blooms exactly as the stars arrive
@@ -787,7 +793,7 @@ function drawNightMoon() {
   ctx.fillStyle = "rgba(13,16,26,.93)";                                    // earthshine: hides the stars behind it, so at new moon it is a dim disc, never a hole
   ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
   ctx.fillStyle = "rgba(188,205,240,.11)"; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
-  if (litFrac > 0.02) { ctx.fillStyle = "rgba(246,246,232,.96)"; moonPath(x, y, r, ph, true); ctx.fill(); }
+  if (litFrac > 0.02) { ctx.fillStyle = "rgba(246,246,232,.96)"; moonPath(x, y, r, ph); ctx.fill(); }
   ctx.restore();
 }
 // a small glowing star on its own wider, faster loop; the back half is drawn before the tree, the front half after it
