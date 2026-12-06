@@ -679,14 +679,6 @@ function moonPath(x, y, r, phase) {                                 // the lit p
   else { ctx.arc(x, y, r, -Math.PI / 2, Math.PI / 2, true); ctx.ellipse(x, y, rx, r, 0, Math.PI / 2, -Math.PI / 2, !bulgeRight); }
   ctx.closePath();
 }
-function moonShadow(x, y, r, phase) {                              // the unlit part: one limb arc closed by the terminator ellipse
-  const th = 2 * Math.PI * phase, rx = Math.abs(r * Math.cos(th)), bulgeRight = Math.cos(th) > 0;
-  const waxing = phase < 0.5;
-  ctx.beginPath();
-  if (waxing) { ctx.arc(x, y, r, -Math.PI / 2, Math.PI / 2, true); ctx.ellipse(x, y, rx, r, 0, Math.PI / 2, -Math.PI / 2, bulgeRight); }
-  else { ctx.arc(x, y, r, -Math.PI / 2, Math.PI / 2, false); ctx.ellipse(x, y, rx, r, 0, Math.PI / 2, -Math.PI / 2, !bulgeRight); }
-  ctx.closePath();
-}
 function drawSun(tt) {
   if (!DAY_SKY) return;
   const form = clamp((tt - 2.7) / 1.1, 0, 1);                        // blooms exactly as the stars arrive
@@ -699,10 +691,6 @@ function drawSun(tt) {
   ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = g;
   ctx.beginPath(); ctx.arc(x, y, r * 4.2 * pul, 0, TAU); ctx.fill(); ctx.restore();
   ctx.fillStyle = "rgba(255,248,225,.95)"; ctx.beginPath(); ctx.arc(x, y, r * pul, 0, TAU); ctx.fill();
-  // carve the unlit part out of the disc, so the shadow is the sky itself and the terminator stays a clean ellipse
-  ctx.save(); ctx.beginPath(); ctx.arc(x, y, r * pul, 0, TAU); ctx.clip();
-  ctx.globalCompositeOperation = "destination-out"; moonShadow(x, y, r * pul + 2, MOON_PHASE); ctx.fill();   // +2 eats the edge ring
-  ctx.restore();
   ctx.restore();
 }
 // ---------- the rare shooting star's own clock ----------
