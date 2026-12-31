@@ -88,6 +88,13 @@
   .gift i::before, .gift i::after { content: ""; position: absolute; top: 0; width: 9px; height: 9px; border-radius: 50%; background: rgba(255,247,225,.95); }
   .gift i::before { left: 0; } .gift i::after { right: 0; }
   @keyframes giftpulse { 0%,100% { box-shadow: 0 0 12px rgba(255,170,90,.26), inset 0 0 10px rgba(255,170,90,.10); } 50% { box-shadow: 0 0 24px rgba(255,170,90,.55), inset 0 0 14px rgba(255,170,90,.18); } }
+
+  /* portrait: keep the three gifts in their own row below the message panel, never over the text */
+  body:not(.land) #gift1, body:not(.land) #gift2, body:not(.land) #gift3 {
+    bottom: calc(46px + env(safe-area-inset-bottom, 0px)) !important; }
+  body:not(.land) #gift1 { left: calc(50% - 81px) !important; }
+  body:not(.land) #gift2 { left: calc(50% - 23px) !important; }
+  body:not(.land) #gift3 { left: calc(50% + 35px) !important; }
   #giftview { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(4,6,12,.84); z-index: 30; opacity: 0; transition: opacity .3s ease; }
   #giftview.open { display: flex; }
   #giftview img { max-width: 88vw; max-height: 70vh; border-radius: 14px; border: 1px solid rgba(255,200,120,.55);
